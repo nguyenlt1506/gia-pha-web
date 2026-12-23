@@ -4,10 +4,17 @@
 import { h, clear, topBar, button, textField, linearProgress, dialog } from "./dom.js";
 import { Invite } from "../sync.js";
 import { SYNC_URL } from "../config.js";
+import { bookTitle } from "../books.js";
 
-export function JoinScreen(ctx) {
+export function JoinScreen(ctx, params) {
   let url = ctx.defaultSyncUrl();
   let key = "";
+  // Opened from a link with a key (#khoa=…): the key is checked at once.
+  const fromLink = params && params.link ? ctx.takeLinkKey() : null;
+  if (fromLink && SYNC_URL) {
+    url = SYNC_URL;
+    key = fromLink;
+  }
   let info = null;
   let error = null;
   let working = false;
@@ -49,6 +56,8 @@ export function JoinScreen(ctx) {
       key = upper;
     },
   });
+
+  keyField.input.value = key;
 
   // A whole invitation pasted into one of the boxes: read it with its line breaks, which a
   // one-line box would drop.
@@ -172,7 +181,15 @@ export function JoinScreen(ctx) {
       render();
       return;
     }
+    if (dropLinkBook()) return;
     ctx.back(true);
+  }
+
+  /** The empty book opened for a link is not kept when the user gives up on it. */
+  function dropLinkBook() {
+    if (!fromLink || !ctx.family().isEmpty || ctx.connected() || ctx.books().length < 2) return false;
+    ctx.removeBook();
+    return true;
   }
 
   function render() {
@@ -198,12 +215,12 @@ export function JoinScreen(ctx) {
         "kèm ứng dụng, rồi nhập địa chỉ máy chủ và khóa sửa ở đây."));
     } else {
       const download = info.members > 0 || info.role === "view";
-      const what = info.role === "edit" ? "xem và sửa" : "chỉ xem";
+      const what = info.role === "edit" ? "được xem và sửa" : "chỉ được xem";
       let message = "";
       if (download) {
         message += "Trên Google Drive: ";
         if (info.familyName.trim()) message += "gia phả " + info.familyName + ", ";
-        message += info.members + " người. Khóa này được " + what + ".";
+        message += info.members + " người. Khóa này " + what + ".";
         if (info.members === 0) {
           message += "\n\nGia phả trên Google Drive chưa có ai. Khi người quản lý đưa dữ liệu lên, máy này sẽ tự tải về.";
         }
@@ -219,6 +236,14 @@ export function JoinScreen(ctx) {
       }
       items.push(h("h2", { class: "join-title" }, download ? "Tải gia phả về máy này?" : "Đưa gia phả lên Google Drive?"));
       items.push(h("p", { class: "join-message" }, message));
+      // Already here, in another book: opening that one beats a second copy.
+      const other = ctx.linkedBook(url.trim(), key, info.epoch);
+      if (other) {
+        items.push(h("p", { class: "join-message join-note" },
+          "Gia phả này đã có trên máy này: " + bookTitle(other.familyName) + ". Mở gia phả đó để khỏi có hai bản."));
+        items.push(button("Mở " + bookTitle(other.familyName), function () { ctx.switchBook(other.id); },
+          { kind: "tonal", full: true, disabled: working }));
+      }
       if (error) items.push(h("p", { class: "join-error" }, error));
       if (working) items.push(linearProgress());
       const members = info.members;
@@ -231,6 +256,7 @@ export function JoinScreen(ctx) {
     clear(body).appendChild(content);
   }
   render();
+  if (fromLink) setTimeout(check, 0);
 
   return {
     el: el,
@@ -241,7 +267,7 @@ export function JoinScreen(ctx) {
         back();
         return false;
       }
-      return true;
+      return !dropLinkBook();
     },
   };
 }

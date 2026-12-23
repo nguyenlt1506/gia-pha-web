@@ -3,7 +3,8 @@
 
 import { FamilyDb, FamilyRepository, MemoryStorage } from "./db.js";
 import { SettingsStore, SyncStore, isConnected, canEdit } from "./settings.js";
-import { SyncEngine } from "./sync.js";
+import { SyncEngine, Invite } from "./sync.js";
+import { Books, keysOf, bookTitle } from "./books.js";
 import { sampleFamily, SAMPLE_FAMILY_NAME } from "./sample.js";
 import { now as clockNow } from "./model.js";
 import { SYNC_URL } from "./config.js";
@@ -19,7 +20,7 @@ import { JoinScreen } from "./ui/join.js";
 const SYNC_AFTER_CHANGE_MS = 5000;
 const SYNC_EVERY_MS = 15 * 60 * 1000;
 const SYNC_WHEN_BACK_MS = 60 * 1000;
-const DATA_KEYS = ["giapha.data", "giapha.settings", "giapha.sync"];
+const BOOKS_KEY = "giapha.books";
 
 const TABS = [
   { name: "members", label: "Thành viên", icon: "people", make: MembersScreen },
@@ -67,12 +68,55 @@ function parse(path) {
   return { name: name, params: params };
 }
 
+/** Adds an empty book, with the giỗ reminder choices of the one in use; it becomes current. */
+function addBook(books, storage) {
+  const from = new SettingsStore(storage, keysOf(books.current).settings).value;
+  const id = books.add();
+  new SettingsStore(storage, keysOf(id).settings).update({ gioReminders: from.gioReminders, gioDaysBefore: from.gioDaysBefore });
+  return id;
+}
+
+/**
+ * Opened with a key in the address (…/gia-pha-web/#khoa=ABCDE-FGHJK, sent in invitations):
+ * picks the book it belongs to before anything is read. The book already linked to that
+ * family is opened and synced; otherwise the join page opens in an empty book (this one if
+ * it is empty and not linked, a new one if not). Returns what to do once the app is up.
+ */
+function takeKeyLink(books, storage) {
+  const m = /^#khoa=([^&]*)/i.exec(location.hash || "");
+  if (!m) return null;
+  let text = m[1];
+  try {
+    text = decodeURIComponent(text);
+  } catch (e) {
+    // Taken as it is.
+  }
+  // The key does not stay in the address bar, the history or a home-screen icon.
+  history.replaceState(null, "", location.pathname + location.search + "#/members");
+  const key = Invite.key(text);
+  if (!key) return { error: "Đường dẫn không có khóa hợp lệ. Hãy hỏi lại người quản lý gia phả." };
+  if (!SYNC_URL) {
+    return { error: "Bản Gia Phả này chưa có sẵn địa chỉ máy chủ: hãy bấm “Mở gia phả trên Google Drive” rồi nhập địa chỉ và khóa." };
+  }
+  const linked = books.findLinked(SYNC_URL, key);
+  if (linked != null) {
+    books.select(linked);
+    return { sync: true };
+  }
+  const here = books.summary(books.current);
+  if (here.members > 0 || here.connected) addBook(books, storage);
+  return { join: key };
+}
+
 function start() {
   const opened = openStorage();
   const storage = opened.storage;
-  const settings = new SettingsStore(storage);
-  const syncStore = new SyncStore(storage);
-  const db = new FamilyDb(storage);
+  const books = new Books(storage);
+  const link = takeKeyLink(books, storage);
+  const keys = keysOf(books.current);
+  const settings = new SettingsStore(storage, keys.settings);
+  const syncStore = new SyncStore(storage, keys.sync);
+  const db = new FamilyDb(storage, keys.data);
   const repo = new FamilyRepository(db, function () { scheduleSync(SYNC_AFTER_CHANGE_MS); });
   const engine = new SyncEngine(db, syncStore, settings);
   const prefsKey = "giapha.prefs";
@@ -98,6 +142,9 @@ function start() {
     tabBar.appendChild(b);
     return b;
   });
+
+  // A key from a link (#khoa=…), for the join page; given out once.
+  let linkKey = link && link.join ? link.join : null;
 
   // ---- what every screen can use ----
   const ctx = {
@@ -136,6 +183,32 @@ function start() {
     syncRunning: function () { return engine.running; },
     defaultSyncUrl: function () { return syncStore.state.url || SYNC_URL; },
     snackbar: function (text) { snackbar(text); },
+
+    // ---- several family books on this device (họ nội, họ ngoại…) ----
+    /** Every book here: [{id, familyName, members, connected, role, url, current}]. */
+    books: function () { return books.summaries(); },
+    switchBook: function (id) {
+      if (id !== books.current && books.select(id)) reopen();
+    },
+    addBook: function () {
+      addBook(books, storage);
+      reopen();
+    },
+    /** Deletes the book in use from this device (not from Google Drive) and opens another. */
+    removeBook: function () {
+      if (books.remove(books.current)) reopen();
+    },
+    /** Another book on this device already linked to that family on Google Drive, or null. */
+    linkedBook: function (url, key, epoch) {
+      const id = books.findLinked(url, key, epoch);
+      return id == null || id === books.current ? null : books.summary(id);
+    },
+    takeLinkKey: function () {
+      const k = linkKey;
+      linkKey = null;
+      return k;
+    },
+    reminderSources: reminderSources,
 
     open: open,
     replace: replace,
@@ -205,6 +278,26 @@ function start() {
       return engine.disconnect(deleteData).then(function () { ctx.treeRootId = null; });
     },
   };
+
+  /** Starts the app again on the current book, so that everything is read afresh. */
+  function reopen() {
+    clearTimeout(syncTimer);
+    closeAllOverlays();
+    history.replaceState(null, "", location.pathname + location.search + "#/members");
+    location.reload();
+  }
+
+  /** Each book's people and settings, for the giỗ reminders: they cover every book here. */
+  function reminderSources() {
+    return books.ids.map(function (id) {
+      if (id === books.current) {
+        return { id: id, title: bookTitle(settings.familyName), family: function () { return db.snapshot(); }, settings: settings };
+      }
+      const k = keysOf(id);
+      const s = new SettingsStore(storage, k.settings);
+      return { id: id, title: bookTitle(s.familyName), family: function () { return new FamilyDb(storage, k.data).snapshot(); }, settings: s };
+    });
+  }
 
   function nameFamily(name) {
     const stamp = clockNow();
@@ -426,7 +519,7 @@ function start() {
   // ---- coming back to the app ----
   let staleFromOtherTab = false;
   window.addEventListener("storage", function (e) {
-    if (DATA_KEYS.indexOf(e.key) < 0 && e.key !== null) return;
+    if ([keys.data, keys.settings, keys.sync, BOOKS_KEY].indexOf(e.key) < 0 && e.key !== null) return;
     // Another tab of this browser changed the family: read it again when this one is used.
     staleFromOtherTab = true;
     if (!document.hidden) reloadIfSafe();
@@ -469,6 +562,9 @@ function start() {
     navigator.storage.persist().catch(function () {});
   }
   if (isConnected(syncStore.state)) scheduleSync(800);
+  if (link && link.error) snackbar(link.error);
+  if (link && link.sync) snackbar("Đã mở " + bookTitle(settings.familyName) + ".");
+  if (link && link.join) open("/join?link=1");
   setTimeout(function () { showDueReminders(ctx); }, 600);
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {

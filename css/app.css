@@ -2041,3 +2041,104 @@ body.no-tabs #snackbars {
   font-weight: 500;
   text-decoration: underline;
 }
+
+/* ---- Several family books: the title of the members page opens the list ---- */
+
+.topbar-titles.clickable {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 8px;
+}
+
+.topbar-titles.clickable:active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.topbar-title-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-width: 0;
+}
+
+.topbar-title-row .topbar-title {
+  min-width: 0;
+}
+
+.topbar-drop {
+  -webkit-flex: none;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  opacity: 0.85;
+}
+
+.book-list {
+  margin: 0 -24px;
+}
+
+.book-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 24px;
+  text-align: left;
+  color: var(--on-surface);
+}
+
+.book-row:active {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.book-row.current {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+
+.book-row .icon {
+  -webkit-flex: none;
+  flex: none;
+  margin-left: 12px;
+}
+
+.book-row-text {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+
+.book-row-title {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.book-row-sub {
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.book-note {
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.reminder-book {
+  font-weight: 700;
+  color: var(--primary);
+  margin-top: 4px;
+}
+
+.join-note {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}

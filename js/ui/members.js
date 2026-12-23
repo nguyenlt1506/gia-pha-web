@@ -5,6 +5,7 @@ import { h, clear, topBar, iconButton, spinner, emptyState, button, memberRow, t
 import { matches } from "../text.js";
 import { lifeSpan } from "../dates.js";
 import { Relations } from "../family.js";
+import { showBooks } from "./books.js";
 
 const FILTERS = [
   { key: "ALL", label: "Tất cả", accepts: function () { return true; } },
@@ -20,7 +21,8 @@ export function MembersScreen(ctx) {
   let shownData = null;
   let shownFor = "";
 
-  const bar = topBar({ title: "Gia phả" });
+  // The title opens the list of family books on this device (họ nội, họ ngoại…).
+  const bar = topBar({ title: "Gia phả", onTitleClick: function () { showBooks(ctx); }, titleHint: "Đổi hoặc thêm gia phả" });
   const tip = installTip(ctx);
   const body = h("div", { class: "screen-fixed" });
   const fab = h("button", { class: "fab", type: "button", onClick: function () { ctx.open("/edit"); } },

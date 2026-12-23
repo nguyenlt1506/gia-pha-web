@@ -139,18 +139,29 @@ function reminderItem(o) {
  * itself), each only once. Called when the app opens or comes back to the screen.
  */
 export function showDueReminders(ctx) {
-  const s = ctx.settings.value;
-  if (!s.gioReminders) return;
   const today = Lunar.today();
-  const kept = stillNeeded(s.gioSent, today);
-  const due = dueReminders(ctx.family(), today, s.gioDaysBefore, kept);
-  if (due.length === 0) {
-    if (kept.length !== (s.gioSent || []).length) ctx.settings.update({ gioSent: kept });
-    return;
+  const sources = ctx.reminderSources();
+  const groups = [];
+  for (const source of sources) {
+    // Each book has its own reminder settings (Ngày giỗ tab of that book).
+    const s = source.settings.value;
+    if (!s.gioReminders) continue;
+    const kept = stillNeeded(s.gioSent, today);
+    const due = dueReminders(source.family(), today, s.gioDaysBefore, kept);
+    if (due.length === 0) {
+      if (kept.length !== (s.gioSent || []).length) source.settings.update({ gioSent: kept });
+      continue;
+    }
+    source.settings.update({ gioSent: kept.concat(due.map(function (d) { return d.key; })) });
+    groups.push({ title: source.title, due: due });
   }
-  ctx.settings.update({ gioSent: kept.concat(due.map(function (d) { return d.key; })) });
+  if (groups.length === 0) return;
+  const named = sources.length > 1;
   const content = h("div", { class: "dialog-text reminder-list" },
-    due.map(function (d) { return reminderItem(d.occurrence); }));
+    groups.map(function (g) {
+      return [named ? h("div", { class: "reminder-book" }, g.title) : null]
+        .concat(g.due.map(function (d) { return reminderItem(d.occurrence); }));
+    }));
   dialog({
     title: "Nhắc ngày giỗ",
     content: content,

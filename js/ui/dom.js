@@ -56,6 +56,7 @@ const ICONS = {
   person: "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
   home: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
   check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+  drop: "M7 10l5 5 5-5z",
   calendar: "M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z",
   settings: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z",
   tree: "M22,11V3h-7v3H9V3H2v8h7V8h2v10h4v3h7v-8h-7v3h-2V8h2v3z",
@@ -75,10 +76,25 @@ export function icon(name, cls) {
 }
 
 /** The red bar at the top of every screen. actions: elements placed on the right. */
+/** opts: title, subtitle, back, backIcon, actions; onTitleClick makes the title a button with ▾. */
 export function topBar(opts) {
   const title = h("div", { class: "topbar-title" }, opts.title || "");
-  const titles = h("div", { class: "topbar-titles" }, title,
+  const titles = h("div", { class: "topbar-titles" },
+    opts.onTitleClick ? h("div", { class: "topbar-title-row" }, title, icon("drop", "topbar-drop")) : title,
     opts.subtitle ? h("div", { class: "topbar-subtitle" }, opts.subtitle) : null);
+  if (opts.onTitleClick) {
+    titles.classList.add("clickable");
+    titles.setAttribute("role", "button");
+    titles.setAttribute("tabindex", "0");
+    if (opts.titleHint) titles.setAttribute("title", opts.titleHint);
+    titles.addEventListener("click", function () { opts.onTitleClick(); });
+    titles.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        opts.onTitleClick();
+      }
+    });
+  }
   const bar = h("header", { class: "topbar" + (opts.back ? " has-nav" : "") },
     opts.back ? iconButton(opts.backIcon || "back", "Quay lại", opts.back) : null,
     titles,

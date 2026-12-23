@@ -620,6 +620,8 @@ const URL_PATTERN = /https?:\/\/[^\s"'<>()\[\]]+/g;
 const EXEC_URL = /https?:\/\/[^\s"'<>()\[\]]*?\/exec(?![a-z0-9_-])/;
 const KEY_WITH_DASH = /(^|[^A-Za-z0-9])([A-HJKMNP-Za-hjkmnp-z2-9]{5})-([A-HJKMNP-Za-hjkmnp-z2-9]{5})(?![A-Za-z0-9])/;
 const KEY_ALONE = /^[A-HJKMNP-Z2-9]{10}$/;
+/** The key of a quick link: …/gia-pha-web/#khoa=ABCDE-FGHJK. */
+const KEY_IN_LINK = /[#?&]khoa=([A-HJKMNP-Za-hjkmnp-z2-9]{5})-?([A-HJKMNP-Za-hjkmnp-z2-9]{5})(?![A-Za-z0-9])/;
 /** A key in capitals run into the next word of a message that lost its line breaks ("…GSP3RTrên iPhone"). */
 const KEY_RUN_ON = /(^|[^A-Za-z0-9])([A-HJKMNP-Z2-9]{5})-([A-HJKMNP-Z2-9]{5})(?=[A-ZÀ-ỸĐ][a-zà-ỹđ])/;
 
@@ -634,9 +636,11 @@ export const Invite = {
     if (exec) return exec[0];
     const found = String(text).match(URL_PATTERN);
     if (!found) return null;
-    const clean = found.map(function (u) { return u.replace(/[.,;:!?]+$/, ""); });
+    // A quick link (#khoa=…) leads to the web app, not to the server.
+    const clean = found.map(function (u) { return u.replace(/[.,;:!?]+$/, ""); })
+      .filter(function (u) { return !KEY_IN_LINK.test(u); });
     for (const u of clean) if (/\/exec$/.test(u)) return u;
-    return clean[0];
+    return clean.length ? clean[0] : null;
   },
 
   /**
@@ -644,6 +648,8 @@ export const Invite = {
    * on its own with or without the dash, spaces, in small letters.
    */
   key: function (text) {
+    const link = KEY_IN_LINK.exec(String(text));
+    if (link) return (link[1] + "-" + link[2]).toUpperCase();
     const withoutUrl = String(text).replace(URL_PATTERN, " ");
     const m = KEY_WITH_DASH.exec(withoutUrl) || KEY_RUN_ON.exec(withoutUrl);
     if (m) return (m[2] + "-" + m[3]).toUpperCase();
@@ -651,8 +657,11 @@ export const Invite = {
     return KEY_ALONE.test(alone) ? alone.slice(0, 5) + "-" + alone.slice(5) : null;
   },
 
-  /** The message to send. With `canEdit`, the key also allows changes. */
-  message: function (familyName, url, key, canEdit, webUrl) {
+  /**
+   * The message to send. With `canEdit`, the key also allows changes. With `quickLink` (the
+   * server is the one built into the web app), a link that opens the family straight away.
+   */
+  message: function (familyName, url, key, canEdit, webUrl, quickLink) {
     const family = String(familyName || "").trim() || "của gia đình";
     const what = canEdit ? "xem và sửa" : "xem";
     const lines = [
@@ -661,6 +670,9 @@ export const Invite = {
       "Địa chỉ: " + url,
       (canEdit ? "Khóa sửa (giữ kín, chỉ gửi người tin cậy): " : "Khóa xem: ") + key,
     ];
+    if (webUrl && quickLink) {
+      lines.push("Xem ngay trên trình duyệt (điện thoại, máy tính): " + webUrl + "#khoa=" + key);
+    }
     if (webUrl) {
       // The guide's address ends the message, so no punctuation sticks to it.
       lines.push("Trên iPhone, iPad: mở " + webUrl + " bằng Safari rồi làm như trên. Hướng dẫn: " +

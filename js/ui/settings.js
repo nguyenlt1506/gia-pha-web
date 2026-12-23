@@ -6,7 +6,9 @@ import * as Lunar from "../lunar.js";
 import { two } from "../dates.js";
 import { encode, decode } from "../backup.js";
 import { Invite } from "../sync.js";
-import { WEB_URL, VERSION_NAME } from "../config.js";
+import { WEB_URL, VERSION_NAME, SYNC_URL } from "../config.js";
+import { bookTitle } from "../books.js";
+import { showBooks, confirmAddBook, confirmRemoveBook } from "./books.js";
 
 const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 
@@ -67,6 +69,7 @@ export function SettingsScreen(ctx) {
     shownData = data;
     const top = body.scrollTop;
     clear(cards);
+    cards.appendChild(booksCard());
     cards.appendChild(syncSection(sync, running));
     if (!data.isEmpty) cards.appendChild(statsCard(data.stats()));
     cards.appendChild(backupCard(data, sync, canEdit));
@@ -92,6 +95,26 @@ export function SettingsScreen(ctx) {
     cards.appendChild(h("p", { class: "footer-note" }, footer, "\n",
       h("a", { class: "link", href: "huong-dan.html" }, "Hướng dẫn dùng trên iPhone, iPad")));
     body.scrollTop = top;
+  }
+
+  // ---- family books on this device ----
+
+  function booksCard() {
+    const list = ctx.books();
+    const items = [];
+    if (list.length > 1) {
+      items.push(h("p", { class: "note" }, "Máy này có " + list.length + " gia phả, mỗi gia phả có dữ liệu và khóa " +
+        "Google Drive riêng. Đang mở: " + bookTitle(ctx.familyName()) + "."));
+      items.push(h("div", { class: "btn-row" },
+        button("Đổi gia phả", function () { showBooks(ctx); }),
+        button("Xóa khỏi máy", function () { confirmRemoveBook(ctx); }, { kind: "outlined", danger: true })));
+    } else {
+      items.push(h("p", { class: "note" }, "Lập thêm gia phả họ khác (ví dụ họ ngoại) mà không chia sẻ chung với " +
+        "gia phả này: thêm một gia phả riêng, có dữ liệu và khóa Google Drive riêng."));
+      items.push(h("div", { class: "section-button" },
+        button("Thêm gia phả khác", function () { confirmAddBook(ctx); }, { kind: "outlined" })));
+    }
+    return sectionCard("Gia phả trên máy này", items);
   }
 
   // ---- Google Drive ----
@@ -129,13 +152,13 @@ export function SettingsScreen(ctx) {
       if (state.viewKey) {
         items.push(keyRow("Khóa xem", state.viewKey));
         items.push(h("div", { class: "section-button" }, button("Gửi khóa xem", function () {
-          share(Invite.message(ctx.familyName(), state.url, state.viewKey, false, WEB_URL));
+          share(Invite.message(ctx.familyName(), state.url, state.viewKey, false, WEB_URL, state.url === SYNC_URL));
         }, { kind: "outlined" })));
       }
       if (state.editKey) {
         items.push(keyRow("Khóa sửa", state.editKey));
         items.push(h("div", { class: "section-button" }, button("Gửi khóa sửa", function () {
-          share(Invite.message(ctx.familyName(), state.url, state.editKey, true, WEB_URL));
+          share(Invite.message(ctx.familyName(), state.url, state.editKey, true, WEB_URL, state.url === SYNC_URL));
         }, { kind: "outlined" })));
         items.push(h("p", { class: "note" }, "Khóa sửa cho phép thay đổi gia phả của cả họ: chỉ gửi người tin cậy."));
       }
