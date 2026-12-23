@@ -1,0 +1,86 @@
+{
+  "format": "giapha-backup",
+  "version": 1,
+  "familyName": "họ Nguyễn (ví dụ)",
+  "members": [
+    {
+      "id": 1,
+      "fullName": "Nguyễn Văn An",
+      "gender": "nam",
+      "generation": 1,
+      "birth": "1920",
+      "isDeceased": true,
+      "death": "8/7/1990 âm",
+      "spouseIds": [2]
+    },
+    {
+      "id": 2,
+      "fullName": "Trần Thị Bình",
+      "gender": "nữ",
+      "generation": 1,
+      "birth": "1925",
+      "isDeceased": true,
+      "death": "15/1/2005 âm",
+      "spouseIds": [1]
+    },
+    {
+      "id": 3,
+      "fullName": "Nguyễn Văn Cường",
+      "gender": "nam",
+      "generation": 2,
+      "birthOrder": 1,
+      "birth": "12/3/1950",
+      "fatherId": 1,
+      "motherId": 2,
+      "spouseIds": [5]
+    },
+    {
+      "id": 4,
+      "fullName": "Nguyễn Thị Dung",
+      "gender": "nữ",
+      "generation": 2,
+      "birthOrder": 2,
+      "birth": "1953",
+      "fatherId": 1,
+      "motherId": 2,
+      "spouseIds": [6]
+    },
+    {
+      "id": 5,
+      "fullName": "Lê Thị Hoa",
+      "gender": "nữ",
+      "generation": 2,
+      "birth": "1955",
+      "spouseIds": [3]
+    },
+    {
+      "id": 6,
+      "fullName": "Phạm Văn Hải",
+      "gender": "nam",
+      "generation": 2,
+      "birth": "1950",
+      "spouseIds": [4]
+    },
+    {
+      "id": 7,
+      "fullName": "Nguyễn Văn Đức",
+      "gender": "nam",
+      "generation": 3,
+      "birthOrder": 1,
+      "birth": "1980",
+      "fatherId": 3,
+      "motherId": 5
+    },
+    {
+      "id": 8,
+      "fullName": "Phạm Thị Lan",
+      "gender": "nữ",
+      "generation": 3,
+      "birthOrder": 1,
+      "birth": "1978",
+      "fatherId": 6,
+      "motherId": 4,
+      "notes": "Con gái của bà Dung (cháu ngoại)."
+    }
+  ]
+}

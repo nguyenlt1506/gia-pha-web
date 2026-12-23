@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tạo dữ liệu gia phả</title>
+<!--
+  Builds a family file for the Gia Phả app. One file, no Internet needed: open it in any
+  browser, add people, then download the JSON (or copy it) and import it in the app:
+  Cài đặt → Nhập từ tệp / Dán JSON đã sao chép.
+  Work in progress is kept in the browser (localStorage) until "Xóa hết, làm lại".
+-->
+<style>
+  :root {
+    --red: #8c1d18; --red-dark: #6d1410; --bg: #fbf6f2; --card: #fff; --line: #e6d9d2;
+    --text: #2b1d1a; --muted: #75655f;
+    --male: #e6ecf5; --male-line: #7b93b8; --female: #fbe6ec; --female-line: #d88ea6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--red); color: #fff; padding: 14px 20px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; opacity: .92; font-size: 14px; }
+  /* minmax(0, 1fr): a wide table scrolls inside its card instead of widening the whole page on a phone. */
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 18px; color: var(--red-dark); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 16px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
+  .wide { grid-column: 1 / -1; }
+  input[type=text], input[type=number], select, textarea {
+    font: inherit; color: var(--text); padding: 9px 10px; border: 1px solid #cdbfb8; border-radius: 9px; background: #fff; width: 100%;
+  }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #d9a19c; border-color: var(--red); }
+  .inline { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 15px; }
+  .row { display: flex; gap: 18px; padding: 6px 0; }
+  .hint { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  .hint.move { color: var(--red-dark); font-weight: 600; margin: 0; }
+  #fullName, #otherName { text-transform: capitalize; }
+  #fullName::placeholder, #otherName::placeholder { text-transform: none; }
+  .context { font-size: 14px; color: var(--red-dark); margin: -6px 0 10px; min-height: 1.2em; }
+  .error { color: #b3261e; font-size: 14px; min-height: 1.3em; margin-top: 8px; }
+  .bad { border-color: #b3261e !important; outline-color: #e8a29d !important; }
+  button { font: inherit; border-radius: 999px; padding: 9px 16px; border: 1px solid var(--red); background: #fff; color: var(--red); cursor: pointer; }
+  button:hover { background: #fbeeea; }
+  button.primary { background: var(--red); color: #fff; }
+  button.primary:hover { background: var(--red-dark); }
+  button.link { border: none; padding: 4px 6px; background: none; color: var(--red); text-decoration: underline; border-radius: 6px; }
+  .danger { color: #b3261e !important; border-color: #b3261e; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 6px; }
+  .chip { background: #f3e9e4; color: var(--text); border-radius: 999px; padding: 3px 4px 3px 12px; font-size: 14px; display: inline-flex; align-items: center; gap: 2px; }
+  .chip button { border: none; padding: 0 8px; background: none; color: var(--muted); font-size: 17px; line-height: 1.2; }
+  .spouse-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .spouse-actions button { white-space: nowrap; }
+  .spouse-actions select { flex: 1; width: auto; min-width: 220px; }
+  #spouseHint { margin: 0; }
+  details summary { cursor: pointer; color: var(--red-dark); margin: 14px 0 6px; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  td.name { font-weight: 600; white-space: nowrap; }
+  td.small { font-size: 14px; color: var(--muted); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--male-line); }
+  .dot.nu { background: var(--female-line); }
+  tr.editing td { background: #fff4e5; }
+  .actions { white-space: nowrap; margin: 2px 0 0 8px; }
+  .actions button.link { font-weight: 400; font-size: 14px; padding: 2px 6px; }
+  .empty { color: var(--muted); font-style: italic; }
+  textarea.json { font: 13px/1.4 ui-monospace, Consolas, monospace; min-height: 280px; background: #faf7f5; margin-top: 10px; }
+  .tree ul { list-style: none; margin: 0; padding-left: 24px; border-left: 1px dashed #d8c7bf; }
+  .tree > ul { padding-left: 0; border-left: none; }
+  .tree li { margin: 6px 0; }
+  .who { display: inline-block; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--male-line); background: var(--male); }
+  .who.nu { border-color: var(--female-line); background: var(--female); }
+  .who small { color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2b1d1a; color: #fff; padding: 10px 18px;
+           border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+  .toast.show { opacity: .95; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tạo dữ liệu gia phả</h1>
+  <p>Nhập từng người, chọn cha, mẹ, vợ/chồng. Xong bấm “Tải tệp JSON” hoặc “Sao chép JSON”, rồi nhập vào ứng dụng Gia Phả.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Dòng họ</h2>
+    <label class="field">Tên dòng họ / chi họ (không bắt buộc)
+      <input type="text" id="familyName" placeholder="Ví dụ: họ Nguyễn – chi Giáp">
+    </label>
+  </section>
+
+  <section class="card" id="formCard">
+    <h2 id="formTitle">Thêm người</h2>
+    <p class="context" id="formContext"></p>
+    <div class="grid2">
+      <label class="field">Họ và tên *
+        <input type="text" id="fullName" autocomplete="off" placeholder="Ví dụ: Nguyễn Văn An">
+      </label>
+      <div class="field">Giới tính
+        <div class="row">
+          <label class="inline"><input type="radio" name="gender" value="nam" checked> Nam</label>
+          <label class="inline"><input type="radio" name="gender" value="nữ"> Nữ</label>
+        </div>
+      </div>
+      <label class="field">Đời thứ
+        <input type="number" id="generation" min="1" placeholder="1 = cụ tổ">
+        <span class="hint move" id="generationHint" hidden></span>
+      </label>
+      <label class="field">Con thứ mấy trong nhà
+        <input type="number" id="birthOrder" min="1" placeholder="1 = con trưởng">
+      </label>
+      <div class="field">Ngày sinh
+        <input type="text" id="birth" placeholder="12/3/1950, 3/1950 hoặc 1950">
+        <label class="inline"><input type="checkbox" id="birthLunar"> âm lịch</label>
+      </div>
+      <div class="field">
+        <label class="inline"><input type="checkbox" id="isDeceased"> Đã mất</label>
+        <div id="deathBox" hidden>
+          <input type="text" id="death" placeholder="Ngày mất, ví dụ 8/7 hoặc 8/7/1990">
+          <label class="inline"><input type="checkbox" id="deathLunar" checked> âm lịch (ngày giỗ thường tính âm lịch)</label>
+        </div>
+      </div>
+      <label class="field">Cha
+        <select id="fatherId"></select>
+      </label>
+      <label class="field">Mẹ
+        <select id="motherId"></select>
+      </label>
+      <div class="field wide">Vợ / chồng
+        <div class="chips" id="spouseChips"></div>
+        <div class="spouse-actions">
+          <button type="button" id="newSpouseBtn">+ Thêm vợ mới</button>
+          <select id="spouseAdd"></select>
+        </div>
+        <span class="hint" id="spouseHint"></span>
+      </div>
+    </div>
+    <details id="more">
+      <summary>Thông tin thêm (không bắt buộc)</summary>
+      <div class="grid2">
+        <label class="field">Tên khác (tên húy, tên thường gọi…)<input type="text" id="otherName"></label>
+        <label class="field">Nơi sinh<input type="text" id="birthPlace"></label>
+        <label class="field">Địa chỉ<input type="text" id="address"></label>
+        <label class="field">Nơi an táng<input type="text" id="burialPlace"></label>
+        <label class="field">Nghề nghiệp<input type="text" id="occupation"></label>
+        <label class="field">Điện thoại<input type="text" id="phone"></label>
+        <label class="field wide">Ghi chú<textarea id="notes" rows="3"></textarea></label>
+      </div>
+    </details>
+    <div class="error" id="formError" role="alert"></div>
+    <div class="buttons">
+      <button class="primary" id="saveBtn">Thêm vào danh sách</button>
+      <button id="resetBtn">Làm mới</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 id="listTitle">Danh sách</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Họ tên</th><th>Đời</th><th>Năm sinh – mất</th><th>Cha</th><th>Mẹ</th><th>Vợ / chồng</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Xem dạng cây</h2>
+    <p class="hint">Để kiểm tra nhanh ai là con ai. Người lấy vào họ hiện ngay cạnh vợ/chồng.</p>
+    <div class="tree" id="tree"></div>
+  </section>
+
+  <section class="card">
+    <h2>Tệp JSON</h2>
+    <p class="hint">
+      Trong ứng dụng Gia Phả: <b>Cài đặt → Nhập từ tệp</b> rồi chọn tệp vừa tải, hoặc <b>Dán JSON đã sao chép</b>.
+      Có thể mở lại tệp ở đây để sửa tiếp, kể cả tệp sao lưu xuất từ ứng dụng.
+    </p>
+    <div class="buttons">
+      <button class="primary" id="downloadBtn">Tải tệp JSON</button>
+      <button id="copyBtn">Sao chép JSON</button>
+      <button id="openBtn">Mở tệp JSON…</button>
+      <button id="exampleBtn">Nạp ví dụ</button>
+      <button class="danger" id="clearBtn">Xóa hết, làm lại</button>
+      <input type="file" id="fileInput" accept=".json,application/json,text/plain" hidden>
+    </div>
+    <textarea class="json" id="json" readonly spellcheck="false"></textarea>
+  </section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+
+const STORE_KEY = "giapha-web-v1";
+const FORMAT = "giapha-backup";
+const TEXT_FIELDS = ["otherName", "birthPlace", "address", "burialPlace", "occupation", "phone", "notes"];
+
+let familyName = "";
+let people = [];       // { id, fullName, gender: "nam"|"nữ", generation, birthOrder, birth, birthLunar,
+                       //   isDeceased, death, deathLunar, fatherId, motherId, spouseIds, ...TEXT_FIELDS }
+let nextId = 1;
+let editingId = null;  // person in the form, or null when adding someone new
+let formSpouses = [];  // ids of the husbands / wives of the person in the form
+
+const $ = id => document.getElementById(id);
+const byId = id => people.find(p => p.id === id);
+const fold = s => String(s).toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const surname = name => name.trim().split(/\s+/)[0] || "";
+const cleanName = s => String(s || "").trim().replace(/\s+/g, " ");
+/** Capital first letter for every word, the rest as typed (same rule as the app). Keeps the length. */
+const capitalizeWords = s => String(s).replace(/(^|\s)([^\s\p{L}\p{N}]*)(\p{L})/gu, (m, sp, lead, ch) => sp + lead + ch.toUpperCase());
+
+// ---------- Dates: the same rules the app uses when it imports the file ----------
+
+/** "12/3/1950", "3/1950", "1950", "8/7", "1950-03-12", optionally followed by "âm" or "dương". */
+function parseDate(text) {
+  const words = String(text).replace(/[()]/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return { day: null, month: null, year: null, lunar: null };
+  const mark = fold(words.slice(1).join(" "));
+  let lunar = null; // null: the text does not say
+  if (["dl", "duong", "duong lich"].includes(mark)) lunar = false;
+  else if (["al", "am", "am lich"].includes(mark)) lunar = true;
+  else if (mark !== "") return null;
+  const iso = words[0].match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (iso) return { day: +iso[3], month: +iso[2], year: +iso[1], lunar };
+  const parts = words[0].split(/[\/.\-]/);
+  if (parts.some(p => !/^\d{1,4}$/.test(p))) return null;
+  const n = parts.map(Number);
+  if (parts.length === 1) return parts[0].length >= 3 ? { day: null, month: null, year: n[0], lunar } : null;
+  if (parts.length === 2) {
+    return parts[1].length >= 3 ? { day: null, month: n[0], year: n[1], lunar } : { day: n[0], month: n[1], year: null, lunar };
+  }
+  if (parts.length === 3) return parts[2].length >= 3 ? { day: n[0], month: n[1], year: n[2], lunar } : null;
+  return null;
+}
+
+function daysInMonth(m, y) {
+  if (m === 2) return (y === null || (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 29 : 28;
+  return [4, 6, 9, 11].includes(m) ? 30 : 31;
+}
+
+function dateProblem(d, lunar) {
+  const maxYear = new Date().getFullYear();
+  if (d.day !== null && d.month === null) return "đã có ngày thì cần cả tháng";
+  if (d.month !== null && (d.month < 1 || d.month > 12)) return "tháng phải từ 1 đến 12";
+  if (d.year !== null && (d.year < 1 || d.year > maxYear)) return "năm phải từ 1 đến " + maxYear;
+  if (d.day !== null) {
+    const max = lunar ? 30 : daysInMonth(d.month, d.year);
+    if (d.day < 1 || d.day > max) return lunar ? "ngày âm lịch phải từ 1 đến 30" : `tháng ${d.month} chỉ có ${max} ngày`;
+  }
+  return null;
+}
+
+const dateText = d => [d.day, d.month, d.year].filter(x => x !== null && x !== undefined).join("/");
+const yearOf = text => { const m = String(text || "").match(/(\d{3,4})$/); return m ? m[1] : ""; };
+
+// ---------- The form ----------
+
+function gender() { return document.querySelector('input[name=gender]:checked').value; }
+function setGender(g) { document.querySelector(`input[name=gender][value="${g}"]`).checked = true; }
+
+function label(p) {
+  const bits = [p.generation ? "đời " + p.generation : "", yearOf(p.birth)].filter(Boolean);
+  return p.fullName + (bits.length ? ` (${bits.join(", ")})` : "");
+}
+
+function fillSelect(select, candidates, empty, value) {
+  select.innerHTML = `<option value="">${esc(empty)}</option>` +
+    candidates.map(p => `<option value="${p.id}">${esc(label(p))}</option>`).join("");
+  select.value = value ? String(value) : "";
+}
+
+function renderParentSelects() {
+  const others = people.filter(p => p.id !== editingId);
+  fillSelect($("fatherId"), others.filter(p => p.gender === "nam"), "— chưa rõ / không ghi —", $("fatherId").value);
+  fillSelect($("motherId"), others.filter(p => p.gender === "nữ"), "— chưa rõ / không ghi —", $("motherId").value);
+}
+
+function renderSpouses() {
+  const isMan = gender() === "nam";
+  const word = isMan ? "vợ" : "chồng";
+  $("spouseChips").innerHTML = formSpouses.map(id => {
+    const p = byId(id);
+    return p ? `<span class="chip">${esc(p.fullName)}<button type="button" data-remove="${id}" title="Bỏ">×</button></span>` : "";
+  }).join("");
+  $("newSpouseBtn").textContent = `+ Thêm ${word} mới`;
+  $("spouseHint").textContent =
+    `Bấm “+ Thêm ${word} mới”: người đang nhập được lưu, rồi mở phần nhập họ tên, ngày sinh, ngày mất… của ${word}.`;
+  // People already in the list can be picked (shown only when there is someone to pick).
+  const wanted = isMan ? "nữ" : "nam";
+  const candidates = people.filter(p => p.id !== editingId && p.gender === wanted && !formSpouses.includes(p.id));
+  fillSelect($("spouseAdd"), candidates, `…hoặc chọn ${word} đã có trong danh sách`, "");
+  $("spouseAdd").hidden = !candidates.length;
+}
+
+function resetForm() {
+  editingId = null;
+  formSpouses = [];
+  for (const id of ["fullName", "generation", "birthOrder", "birth", "death", ...TEXT_FIELDS]) $(id).value = "";
+  setGender("nam");
+  $("birthLunar").checked = false;
+  $("isDeceased").checked = false;
+  $("deathLunar").checked = true;
+  $("deathBox").hidden = true;
+  $("fatherId").value = "";
+  $("motherId").value = "";
+  $("formTitle").textContent = "Thêm người";
+  $("saveBtn").textContent = "Thêm vào danh sách";
+  $("formContext").textContent = people.length ? "" : "Bắt đầu với người cao nhất mà gia đình còn nhớ (thường là cụ tổ, đời 1).";
+  $("generationHint").hidden = true;
+  showError("");
+  renderParentSelects();
+  renderSpouses();
+}
+
+function focusForm() {
+  $("formCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  const name = $("fullName");
+  name.focus();
+  name.setSelectionRange(name.value.length, name.value.length);
+}
+
+function showError(message, inputId) {
+  document.querySelectorAll(".bad").forEach(el => el.classList.remove("bad"));
+  $("formError").textContent = message;
+  if (inputId) { $(inputId).classList.add("bad"); $(inputId).focus(); }
+  return null;
+}
+
+function positiveInt(value) {
+  const s = String(value ?? "").trim();
+  if (!s) return null;
+  return /^\d+$/.test(s) && +s > 0 ? +s : undefined;
+}
+
+/** Reads a date field; null means "not filled", undefined means a problem was shown. */
+function readDate(inputId, lunarId, label) {
+  const d = parseDate($(inputId).value);
+  if (d === null) {
+    showError(`${label} không đọc được. Hãy ghi kiểu 12/3/1950, 3/1950 hoặc 1950.`, inputId);
+    return undefined;
+  }
+  const lunar = d.lunar !== null ? d.lunar : $(lunarId).checked;
+  const problem = dateProblem(d, lunar);
+  if (problem) { showError(`${label}: ${problem}.`, inputId); return undefined; }
+  return { text: dateText(d), lunar };
+}
+
+function readForm() {
+  const fullName = capitalizeWords(cleanName($("fullName").value));
+  if (!fullName) return showError("Hãy nhập họ và tên.", "fullName");
+  const g = gender();
+  const generation = positiveInt($("generation").value);
+  if (generation === undefined) return showError("Đời thứ phải là số từ 1 trở lên.", "generation");
+  const birthOrder = positiveInt($("birthOrder").value);
+  if (birthOrder === undefined) return showError("Con thứ phải là số từ 1 trở lên.", "birthOrder");
+  const birth = readDate("birth", "birthLunar", "Ngày sinh");
+  if (birth === undefined) return null;
+  const isDeceased = $("isDeceased").checked;
+  const death = isDeceased ? readDate("death", "deathLunar", "Ngày mất") : { text: "", lunar: true };
+  if (death === undefined) return null;
+  if (editingId !== null) {
+    const asParent = people.find(c => (g === "nữ" && c.fatherId === editingId) || (g === "nam" && c.motherId === editingId));
+    if (asParent) return showError(`Đang là ${g === "nữ" ? "cha" : "mẹ"} của ${asParent.fullName}, không đổi giới tính được.`);
+  }
+  const person = {
+    fullName, gender: g, generation, birthOrder,
+    birth: birth.text, birthLunar: birth.text ? birth.lunar : false,
+    isDeceased, death: death.text, deathLunar: death.text ? death.lunar : true,
+    fatherId: +$("fatherId").value || null,
+    motherId: +$("motherId").value || null,
+    spouseIds: [...formSpouses],
+  };
+  for (const k of TEXT_FIELDS) person[k] = $(k).value.trim();
+  person.otherName = capitalizeWords(cleanName(person.otherName));
+  return person;
+}
+
+/**
+ * Who moves with a person whose generation goes from oldGen to newGen (same rule as the app):
+ * children counted from this person (through the father, or through the mother when the father
+ * is not recorded or married into the family), husbands/wives who married into the family beside
+ * the one the family line runs through, and so on down. Only people whose number fitted the old
+ * one move. Returns Map id -> new generation.
+ */
+function generationFollowers(personId, oldGen, newGen) {
+  const delta = newGen - oldGen;
+  const moved = new Map();
+  const start = byId(personId);
+  if (!delta || !start) return moved;
+  const hasParents = q => !!(byId(q.fatherId) || byId(q.motherId));
+  const countedFrom = c => {
+    const f = byId(c.fatherId), m = byId(c.motherId);
+    if (!f) return m ? m.id : null;
+    if (!m) return f.id;
+    return hasParents(m) && !hasParents(f) ? m.id : f.id;
+  };
+  const seen = new Set([personId]);
+  const queue = [[start, oldGen]];
+  const follow = (q, expected) => {
+    if (q.generation == null) { seen.add(q.id); queue.push([q, expected]); }
+    else if (q.generation === expected) { seen.add(q.id); moved.set(q.id, Math.max(1, q.generation + delta)); queue.push([q, q.generation]); }
+  };
+  while (queue.length) {
+    const [p, before] = queue.shift();
+    for (const c of people) {
+      if (!seen.has(c.id) && (c.fatherId === p.id || c.motherId === p.id) && countedFrom(c) === p.id) follow(c, before + 1);
+    }
+    if (hasParents(p) || p.gender === "nam") {
+      for (const s of p.spouseIds.map(byId)) {
+        if (s && !seen.has(s.id) && !hasParents(s)) follow(s, before);
+      }
+    }
+  }
+  return moved;
+}
+
+const moveText = (count, delta) =>
+  `${count} người cùng nhánh (vợ/chồng, con cháu) cũng ${delta < 0 ? "giảm" : "tăng"} ${Math.abs(delta)} đời`;
+
+function updateGenerationHint() {
+  const p = editingId !== null ? byId(editingId) : null;
+  const g = positiveInt($("generation").value);
+  const moved = p && p.generation && g && g !== p.generation ? generationFollowers(p.id, p.generation, g) : new Map();
+  $("generationHint").hidden = !moved.size;
+  $("generationHint").textContent = moved.size ? `Khi lưu, ${moveText(moved.size, g - p.generation)} theo.` : "";
+}
+
+function link(a, b) {
+  const pa = byId(a), pb = byId(b);
+  if (!pa || !pb || a === b) return;
+  if (!pa.spouseIds.includes(b)) pa.spouseIds.push(b);
+  if (!pb.spouseIds.includes(a)) pb.spouseIds.push(a);
+}
+
+/** Saves the form. Returns the person saved, or null when something has to be fixed first. */
+function save() {
+  const data = readForm();
+  if (!data) return null;
+  const adding = editingId === null;
+  let p;
+  let moved = new Map();
+  let delta = 0;
+  if (adding) {
+    p = { id: nextId++ };
+    people.push(p);
+  } else {
+    p = byId(editingId);
+    // Changing someone's generation moves the relatives counted from it by the same amount.
+    if (p.generation && data.generation && p.generation !== data.generation) {
+      delta = data.generation - p.generation;
+      moved = generationFollowers(p.id, p.generation, data.generation);
+    }
+  }
+  Object.assign(p, data);
+  for (const [id, g] of moved) byId(id).generation = g;
+  // A marriage is written on both people.
+  for (const q of people) {
+    if (q === p) continue;
+    const married = p.spouseIds.includes(q.id);
+    if (married && !q.spouseIds.includes(p.id)) q.spouseIds.push(p.id);
+    if (!married && q.spouseIds.includes(p.id)) q.spouseIds = q.spouseIds.filter(x => x !== p.id);
+  }
+  // The two parents of a child are a couple, as in the app.
+  if (p.fatherId && p.motherId) link(p.fatherId, p.motherId);
+  toast(adding ? `Đã thêm ${p.fullName}.` : `Đã lưu ${p.fullName}.` + (moved.size ? ` ${moveText(moved.size, delta)}.` : ""));
+  resetForm();
+  changed();
+  return p;
+}
+
+function edit(id) {
+  const p = byId(id);
+  resetForm();
+  editingId = id;
+  $("fullName").value = p.fullName;
+  setGender(p.gender);
+  $("generation").value = p.generation ?? "";
+  $("birthOrder").value = p.birthOrder ?? "";
+  $("birth").value = p.birth;
+  $("birthLunar").checked = !!p.birthLunar;
+  $("isDeceased").checked = p.isDeceased;
+  $("deathBox").hidden = !p.isDeceased;
+  $("death").value = p.death;
+  $("deathLunar").checked = p.deathLunar !== false;
+  for (const k of TEXT_FIELDS) $(k).value = p[k] || "";
+  if (TEXT_FIELDS.some(k => p[k])) $("more").open = true;
+  formSpouses = [...p.spouseIds];
+  renderParentSelects();
+  $("fatherId").value = p.fatherId ? String(p.fatherId) : "";
+  $("motherId").value = p.motherId ? String(p.motherId) : "";
+  renderSpouses();
+  $("formTitle").textContent = "Sửa thông tin";
+  $("saveBtn").textContent = "Lưu thay đổi";
+  $("formContext").textContent = "Đang sửa: " + p.fullName;
+  renderList();
+  focusForm();
+}
+
+function addChild(parentId) {
+  const parent = byId(parentId);
+  resetForm();
+  // With exactly one husband or wife, that person is the other parent (same rule as the app).
+  const partners = parent.spouseIds.map(byId).filter(q => q && q.gender !== parent.gender);
+  const partner = partners.length === 1 ? partners[0] : null;
+  const father = parent.gender === "nam" ? parent : partner;
+  const mother = parent.gender === "nam" ? partner : parent;
+  $("fatherId").value = father ? String(father.id) : "";
+  $("motherId").value = mother ? String(mother.id) : "";
+  if (father) $("fullName").value = surname(father.fullName) + " ";
+  if (parent.generation) $("generation").value = parent.generation + 1;
+  $("birthOrder").value = people.filter(c => c.fatherId === parentId || c.motherId === parentId).length + 1;
+  $("formTitle").textContent = "Thêm con";
+  $("formContext").textContent = "Con của " + [father, mother].filter(Boolean).map(x => x.fullName).join(" và ");
+  focusForm();
+}
+
+function addSpouse(personId) {
+  const p = byId(personId);
+  resetForm();
+  setGender(p.gender === "nam" ? "nữ" : "nam");
+  formSpouses = [p.id];
+  if (p.generation) $("generation").value = p.generation;
+  renderSpouses();
+  $("formTitle").textContent = p.gender === "nam" ? "Thêm vợ" : "Thêm chồng";
+  $("formContext").textContent = (p.gender === "nam" ? "Vợ của " : "Chồng của ") + p.fullName;
+  focusForm();
+}
+
+function remove(id) {
+  const p = byId(id);
+  if (!confirm(`Xóa ${p.fullName} khỏi danh sách? Con cái và vợ/chồng vẫn giữ, chỉ bỏ liên kết với người này.`)) return;
+  people = people.filter(q => q.id !== id);
+  for (const q of people) {
+    if (q.fatherId === id) q.fatherId = null;
+    if (q.motherId === id) q.motherId = null;
+    q.spouseIds = q.spouseIds.filter(x => x !== id);
+  }
+  if (editingId === id) resetForm();
+  toast(`Đã xóa ${p.fullName}.`);
+  changed();
+}
+
+// ---------- List, tree and JSON ----------
+
+function lifeText(p) {
+  const born = yearOf(p.birth);
+  const died = p.isDeceased ? (yearOf(p.death) || "?") : "";
+  let text = born && died ? `${born} – ${died}` : born ? "sinh " + born : died ? "mất " + died : "";
+  const d = parseDate(p.death);
+  if (p.isDeceased && d && d.day && d.month) text += `${text ? " · " : ""}giỗ ${d.day}/${d.month}${p.deathLunar ? " âm" : ""}`;
+  return text;
+}
+
+const nameOf = id => (byId(id) || {}).fullName || "";
+
+function renderList() {
+  $("listTitle").textContent = `Danh sách (${people.length} người)`;
+  if (!people.length) {
+    $("rows").innerHTML = `<tr><td colspan="6" class="empty">Chưa có ai. Hãy thêm người đầu tiên ở phần trên.</td></tr>`;
+    return;
+  }
+  // The buttons sit under the name, so they stay in view on a phone where the table scrolls sideways.
+  $("rows").innerHTML = people.map(p => `
+    <tr class="${p.id === editingId ? "editing" : ""}">
+      <td class="name"><span class="dot ${p.gender === "nữ" ? "nu" : ""}" title="${p.gender === "nữ" ? "Nữ" : "Nam"}"></span>${esc(p.fullName)}
+        <div class="actions">
+          <button class="link" data-act="edit" data-id="${p.id}">Sửa</button>
+          <button class="link" data-act="child" data-id="${p.id}">+ Con</button>
+          <button class="link" data-act="spouse" data-id="${p.id}">+ ${p.gender === "nam" ? "Vợ" : "Chồng"}</button>
+          <button class="link danger" data-act="remove" data-id="${p.id}">Xóa</button>
+        </div>
+      </td>
+      <td>${p.generation ?? ""}</td>
+      <td class="small">${esc(lifeText(p))}</td>
+      <td>${esc(nameOf(p.fatherId))}</td>
+      <td>${esc(nameOf(p.motherId))}</td>
+      <td>${esc(p.spouseIds.map(nameOf).filter(Boolean).join(", "))}</td>
+    </tr>`).join("");
+}
+
+function renderTree() {
+  if (!people.length) { $("tree").innerHTML = `<p class="empty">Chưa có ai.</p>`; return; }
+  const kids = new Map();
+  for (const c of people) {
+    for (const pid of [c.fatherId, c.motherId]) {
+      if (!pid) continue;
+      if (!kids.has(pid)) kids.set(pid, []);
+      if (!kids.get(pid).includes(c)) kids.get(pid).push(c);
+    }
+  }
+  const order = (a, b) => (a.birthOrder ?? 99) - (b.birthOrder ?? 99) || (+yearOf(a.birth) || 9999) - (+yearOf(b.birth) || 9999);
+  const hasParents = p => !!(p.fatherId || p.motherId);
+  const shown = new Set();
+  function node(p) {
+    if (shown.has(p.id)) return "";
+    shown.add(p.id);
+    const spouses = p.spouseIds.map(byId).filter(Boolean);
+    spouses.filter(s => !hasParents(s)).forEach(s => shown.add(s.id));
+    const info = [p.generation ? "đời " + p.generation : "", lifeText(p),
+      spouses.length ? (p.gender === "nam" ? "vợ: " : "chồng: ") + spouses.map(s => s.fullName).join(", ") : ""].filter(Boolean);
+    const children = (kids.get(p.id) || []).slice().sort(order).map(node).filter(Boolean);
+    return `<li><span class="who ${p.gender === "nữ" ? "nu" : ""}">${esc(p.fullName)}` +
+      (info.length ? ` <small>· ${esc(info.join(" · "))}</small>` : "") + `</span>` +
+      (children.length ? `<ul>${children.join("")}</ul>` : "") + `</li>`;
+  }
+  // Roots: people with no parents here, except those who only married into the family.
+  const roots = people
+    .filter(p => !hasParents(p) && !p.spouseIds.some(s => hasParents(byId(s) || {})))
+    .sort((a, b) => (a.gender === "nam" ? 0 : 1) - (b.gender === "nam" ? 0 : 1));
+  const html = roots.map(node).join("") + people.filter(p => !shown.has(p.id)).map(node).join("");
+  $("tree").innerHTML = `<ul>${html}</ul>`;
+}
+
+function toJson() {
+  const members = people.map(p => {
+    const o = { id: p.id, fullName: p.fullName, gender: p.gender };
+    if (p.generation) o.generation = p.generation;
+    if (p.birthOrder) o.birthOrder = p.birthOrder;
+    if (p.birth) o.birth = p.birth + (p.birthLunar ? " âm" : "");
+    if (p.isDeceased) {
+      o.isDeceased = true;
+      if (p.death) o.death = p.death + (p.deathLunar ? " âm" : "");
+    }
+    if (p.fatherId) o.fatherId = p.fatherId;
+    if (p.motherId) o.motherId = p.motherId;
+    if (p.spouseIds.length) o.spouseIds = [...p.spouseIds];
+    for (const k of TEXT_FIELDS) if (p[k]) o[k] = p[k];
+    return o;
+  });
+  const root = { format: FORMAT, version: 1 };
+  if (familyName.trim()) root.familyName = familyName.trim();
+  root.members = members;
+  // Short lists of ids on one line: "spouseIds": [2, 5]
+  return JSON.stringify(root, null, 2).replace(/\[\s+([\d,\s]+?)\s+\]/g, (m, inner) => "[" + inner.trim().split(/\s*,\s*/).join(", ") + "]");
+}
+
+/** Accepts this page's own files, the app's backups, or a bare list of people. */
+function load(text) {
+  let root = JSON.parse(text.replace(/^\uFEFF/, ""));
+  if (Array.isArray(root)) root = { members: root };
+  if (!root || typeof root !== "object") throw new Error("Tệp không phải dữ liệu gia phả.");
+  if (root.format && root.format !== FORMAT) throw new Error("Đây không phải tệp gia phả.");
+  if (!Array.isArray(root.members)) throw new Error("Tệp không có danh sách người (mục \"members\").");
+
+  const keyOf = v => {
+    if (v === null || v === undefined || typeof v === "boolean") return null;
+    const s = String(v).trim();
+    return !s ? null : /^\d+$/.test(s) ? String(Number(s)) : s;
+  };
+  const items = root.members.map((o, i) => {
+    if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error(`Mục thứ ${i + 1} trong danh sách không phải một người.`);
+    return o;
+  });
+  const keys = items.map(o => keyOf(o.id));
+  const seen = new Set();
+  for (const k of keys) {
+    if (k !== null && seen.has(k)) throw new Error(`Mã người “${k}” bị trùng.`);
+    if (k !== null) seen.add(k);
+  }
+  const ids = new Map();
+  for (const k of keys) if (k !== null && /^\d+$/.test(k) && +k > 0) ids.set(k, +k);
+  let next = Math.max(0, ...ids.values()) + 1;
+  const memberIds = keys.map(k => {
+    if (k !== null && ids.has(k)) return ids.get(k);
+    const id = next++;
+    if (k !== null) ids.set(k, id);
+    return id;
+  });
+  const ref = v => ids.get(keyOf(v)) ?? null;
+
+  const loaded = items.map((o, i) => {
+    const id = memberIds[i];
+    const fullName = cleanName(o.fullName || o.name) || "(Chưa có tên)";
+    const readDateValue = (value, what) => {
+      if (value === null || value === undefined || typeof value === "boolean") return { text: "", lunar: null };
+      if (typeof value === "object") {
+        const d = { day: value.day ?? null, month: value.month ?? null, year: value.year ?? null };
+        return { text: dateText(d), lunar: !!value.lunar };
+      }
+      const d = parseDate(typeof value === "number" ? String(value) : value);
+      if (d === null || dateProblem(d, !!d.lunar)) throw new Error(`${what} của “${fullName}” không hợp lệ: “${value}”.`);
+      return { text: dateText(d), lunar: d.lunar };
+    };
+    const birth = readDateValue(o.birth, "Ngày sinh");
+    const death = readDateValue(o.death, "Ngày mất");
+    const p = {
+      id, fullName,
+      gender: ["female", "f", "nu", "gai"].includes(fold(o.gender ?? "")) ? "nữ" : "nam",
+      generation: positiveInt(o.generation) ?? null,
+      birthOrder: positiveInt(o.birthOrder) ?? null,
+      birth: birth.text, birthLunar: !!birth.lunar,
+      isDeceased: o.isDeceased !== undefined && o.isDeceased !== null ? !!o.isDeceased : (o.death === true || !!death.text),
+      death: death.text, deathLunar: death.lunar === null ? true : death.lunar,
+      fatherId: ref(o.fatherId), motherId: ref(o.motherId), spouseIds: [],
+    };
+    if (p.fatherId === id) p.fatherId = null;
+    if (p.motherId === id) p.motherId = null;
+    for (const k of TEXT_FIELDS) p[k] = typeof o[k] === "string" || typeof o[k] === "number" ? String(o[k]).trim() : "";
+    return p;
+  });
+
+  people = loaded;
+  const marry = (a, b) => { if (a && b && a !== b) link(a, b); };
+  for (const m of root.marriages || []) if (m && typeof m === "object") marry(ref(m.partner1Id), ref(m.partner2Id));
+  items.forEach((o, i) => {
+    const list = Array.isArray(o.spouseIds) ? o.spouseIds : o.spouseIds !== undefined && o.spouseIds !== null ? [o.spouseIds] : [];
+    for (const s of list) marry(memberIds[i], ref(s));
+  });
+  for (const p of people) marry(p.fatherId, p.motherId);
+  familyName = typeof root.familyName === "string" ? root.familyName.trim() : "";
+  nextId = Math.max(0, ...people.map(p => p.id)) + 1;
+}
+
+const EXAMPLE = {
+  format: FORMAT, version: 1, familyName: "họ Nguyễn (ví dụ)",
+  members: [
+    { id: 1, fullName: "Nguyễn Văn An", gender: "nam", generation: 1, birth: "1920", isDeceased: true, death: "8/7/1990 âm", spouseIds: [2] },
+    { id: 2, fullName: "Trần Thị Bình", gender: "nữ", generation: 1, birth: "1925", isDeceased: true, death: "15/1/2005 âm", spouseIds: [1] },
+    { id: 3, fullName: "Nguyễn Văn Cường", gender: "nam", generation: 2, birthOrder: 1, birth: "12/3/1950", fatherId: 1, motherId: 2, spouseIds: [5] },
+    { id: 4, fullName: "Nguyễn Thị Dung", gender: "nữ", generation: 2, birthOrder: 2, birth: "1953", fatherId: 1, motherId: 2, spouseIds: [6] },
+    { id: 5, fullName: "Lê Thị Hoa", gender: "nữ", generation: 2, birth: "1955", spouseIds: [3] },
+    { id: 6, fullName: "Phạm Văn Hải", gender: "nam", generation: 2, birth: "1950", spouseIds: [4] },
+    { id: 7, fullName: "Nguyễn Văn Đức", gender: "nam", generation: 3, birthOrder: 1, birth: "1980", fatherId: 3, motherId: 5 },
+    { id: 8, fullName: "Phạm Thị Lan", gender: "nữ", generation: 3, birthOrder: 1, birth: "1978", fatherId: 6, motherId: 4, notes: "Con gái của bà Dung (cháu ngoại)." },
+  ],
+};
+
+// ---------- Saving in the browser, toasts, events ----------
+
+function persist() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ familyName, people, nextId })); } catch (e) { /* private mode */ }
+}
+
+function restore() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (saved && Array.isArray(saved.people)) {
+      familyName = saved.familyName || "";
+      people = saved.people;
+      nextId = saved.nextId || Math.max(0, ...people.map(p => p.id)) + 1;
+    }
+  } catch (e) { /* start empty */ }
+}
+
+function changed() {
+  persist();
+  renderList();
+  renderTree();
+  $("json").value = people.length ? toJson() : "";
+}
+
+let toastTimer = 0;
+function toast(message) {
+  const el = $("toast");
+  el.textContent = message;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function todayName() {
+  const d = new Date();
+  return `gia-pha-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`;
+}
+
+$("saveBtn").addEventListener("click", save);
+$("resetBtn").addEventListener("click", () => { resetForm(); renderList(); });
+$("fullName").addEventListener("keydown", e => { if (e.key === "Enter") save(); });
+$("generation").addEventListener("input", updateGenerationHint);
+// Names get a capital first letter as they are typed. Not while a phone keyboard is still
+// composing a word: changing the text then would confuse it (Telex, VNI…); CSS shows the
+// capitals meanwhile, and the word is fixed when it is finished.
+for (const id of ["fullName", "otherName"]) {
+  const input = $(id);
+  const fix = () => {
+    const value = capitalizeWords(input.value);
+    if (value === input.value) return;
+    const [start, end] = [input.selectionStart, input.selectionEnd];
+    input.value = value;
+    if (document.activeElement === input) input.setSelectionRange(start, end);
+  };
+  input.addEventListener("input", e => { if (!e.isComposing) fix(); });
+  input.addEventListener("compositionend", fix);
+  input.addEventListener("change", fix);
+}
+$("isDeceased").addEventListener("change", () => { $("deathBox").hidden = !$("isDeceased").checked; });
+document.querySelectorAll("input[name=gender]").forEach(r => r.addEventListener("change", renderSpouses));
+$("spouseAdd").addEventListener("change", () => {
+  const id = +$("spouseAdd").value;
+  if (id && !formSpouses.includes(id)) formSpouses.push(id);
+  renderSpouses();
+});
+// "+ Thêm vợ mới": keep the person being entered, then open the whole form for the wife (or
+// husband), so her birth and death dates can be filled in like anyone else's.
+$("newSpouseBtn").addEventListener("click", () => {
+  const p = save();
+  if (!p) return;
+  addSpouse(p.id);
+  toast(`Đã lưu ${p.fullName}. Giờ nhập thông tin ${p.gender === "nam" ? "vợ" : "chồng"}.`);
+});
+$("spouseChips").addEventListener("click", e => {
+  const button = e.target.closest("button[data-remove]");
+  if (!button) return;
+  formSpouses = formSpouses.filter(x => x !== +button.dataset.remove);
+  renderSpouses();
+});
+$("rows").addEventListener("click", e => {
+  const button = e.target.closest("button[data-act]");
+  if (!button) return;
+  const id = +button.dataset.id;
+  ({ edit, child: addChild, spouse: addSpouse, remove })[button.dataset.act](id);
+});
+$("familyName").addEventListener("input", () => { familyName = $("familyName").value; changed(); });
+
+$("downloadBtn").addEventListener("click", () => {
+  if (!people.length) return toast("Chưa có ai để tải.");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([toJson()], { type: "application/json" }));
+  a.download = todayName();
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast("Đã tải " + a.download + ". Mở app Gia Phả → Cài đặt → Nhập từ tệp.");
+});
+
+$("copyBtn").addEventListener("click", async () => {
+  if (!people.length) return toast("Chưa có ai để sao chép.");
+  const text = toJson();
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    $("json").value = text;
+    $("json").select();
+    document.execCommand("copy");
+  }
+  toast("Đã sao chép. Mở app Gia Phả → Cài đặt → Dán JSON đã sao chép.");
+});
+
+$("openBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", () => {
+  const file = $("fileInput").files[0];
+  $("fileInput").value = "";
+  if (!file) return;
+  if (people.length && !confirm("Thay danh sách đang soạn bằng nội dung tệp?")) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const backup = { people, familyName, nextId };
+    try {
+      load(String(reader.result));
+    } catch (e) {
+      ({ people, familyName, nextId } = backup);
+      return alert("Không mở được tệp: " + (e instanceof SyntaxError ? "không phải JSON hợp lệ." : e.message));
+    }
+    $("familyName").value = familyName;
+    resetForm();
+    changed();
+    toast(`Đã mở ${file.name}: ${people.length} người.`);
+  };
+  reader.readAsText(file, "utf-8");
+});
+
+$("exampleBtn").addEventListener("click", () => {
+  if (people.length && !confirm("Thay danh sách đang soạn bằng gia đình ví dụ?")) return;
+  load(JSON.stringify(EXAMPLE));
+  $("familyName").value = familyName;
+  resetForm();
+  changed();
+  toast("Đã nạp ví dụ: 8 người, 3 đời.");
+});
+
+$("clearBtn").addEventListener("click", () => {
+  if (people.length && !confirm("Xóa hết mọi người đang soạn?")) return;
+  people = [];
+  nextId = 1;
+  familyName = "";
+  $("familyName").value = "";
+  resetForm();
+  changed();
+});
+
+restore();
+$("familyName").value = familyName;
+resetForm();
+changed();
+</script>
+</body>
+</html>

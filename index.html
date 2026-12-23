@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gia Phả</title>
+  <meta name="description" content="Gia phả dòng họ: thành viên, cây gia phả, ngày giỗ theo âm lịch, đồng bộ Google Drive.">
+  <meta name="theme-color" content="#8e1b1b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Gia Phả">
+  <meta name="application-name" content="Gia Phả">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="boot">
+      <p>Đang mở Gia Phả…</p>
+      <p class="boot-error"></p>
+    </div>
+  </div>
+  <script>
+    // Shows why the app did not start instead of a blank page (e.g. a very old browser).
+    (function () {
+      function fail(text) {
+        if (document.documentElement.className.indexOf("ready") >= 0) return;
+        var box = document.querySelector(".boot-error");
+        if (box) {
+          box.style.display = "block";
+          box.textContent = text;
+        }
+      }
+      window.addEventListener("error", function (e) {
+        fail("Không mở được Gia Phả: " + (e && e.message ? e.message : "lỗi không rõ") +
+          ". Hãy cập nhật iPhone/iPad (iOS 12 trở lên) hoặc mở bằng Safari, Chrome bản mới.");
+      });
+      setTimeout(function () {
+        fail("Gia Phả mở chậm hơn bình thường. Nếu trang vẫn trống, hãy tải lại trang.");
+      }, 15000);
+    })();
+  </script>
+  <script nomodule>
+    document.querySelector(".boot-error").style.display = "block";
+    document.querySelector(".boot-error").textContent =
+      "Trình duyệt này quá cũ để chạy Gia Phả. Hãy cập nhật iPhone/iPad lên iOS 12 trở lên, " +
+      "hoặc dùng Safari, Chrome bản mới.";
+  </script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
