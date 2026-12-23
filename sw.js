@@ -2,8 +2,8 @@
 // VERSION and FILES from webapp-tools/build.mjs; a new VERSION replaces the stored files.
 // Requests to the Google server are never stored.
 
-const VERSION = "fc35e22e2d94";
-const FILES = ["./","css/app.css","icons/apple-touch-icon.png","icons/favicon-32.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","index.html","js/app.js","js/backup.js","js/config.js","js/dates.js","js/db.js","js/family.js","js/lunar.js","js/model.js","js/reminders.js","js/sample.js","js/settings.js","js/sync.js","js/text.js","js/ui/detail.js","js/ui/dom.js","js/ui/edit.js","js/ui/gio.js","js/ui/join.js","js/ui/members.js","js/ui/picker.js","js/ui/settings.js","js/ui/tree.js","manifest.webmanifest","tao-gia-pha.html","vi-du-gia-pha.json"];
+const VERSION = "6f3949631f74";
+const FILES = ["./","css/app.css","huong-dan.html","icons/apple-touch-icon.png","icons/favicon-32.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","index.html","js/app.js","js/backup.js","js/config.js","js/dates.js","js/db.js","js/family.js","js/lunar.js","js/model.js","js/reminders.js","js/sample.js","js/settings.js","js/sync.js","js/text.js","js/ui/detail.js","js/ui/dom.js","js/ui/edit.js","js/ui/gio.js","js/ui/join.js","js/ui/members.js","js/ui/picker.js","js/ui/settings.js","js/ui/tree.js","manifest.webmanifest","tao-gia-pha.html","vi-du-gia-pha.json"];
 const CACHE = "giapha-" + VERSION;
 
 self.addEventListener("install", function (event) {

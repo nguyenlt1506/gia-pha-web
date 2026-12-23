@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dùng Gia Phả trên iPhone, iPad</title>
+  <meta name="description" content="Cách mở Gia Phả trên iPhone, iPad: thêm vào màn hình chính, nhập khóa gia phả, nhắc ngày giỗ, sao lưu.">
+  <meta name="theme-color" content="#8e1b1b">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <!-- A plain page with its own styles, so it reads the same in Safari and inside the app. -->
+  <style>
+    :root {
+      --primary: #8e1b1b;
+      --on-primary: #fff;
+      --background: #fff8f3;
+      --text: #231918;
+      --muted: #534340;
+      --card: #fceae4;
+      --tip: #fce3a6;
+      --on-tip: #261a00;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --primary: #ffb4a8;
+        --on-primary: #5c1610;
+        --background: #1a1110;
+        --text: #f1dfdb;
+        --muted: #d8c2be;
+        --card: #271d1c;
+        --tip: #5c4300;
+        --on-tip: #ffdf9e;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 17px;
+      line-height: 1.5;
+    }
+    .page {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 12px 16px 32px;
+      padding-top: calc(12px + env(safe-area-inset-top));
+      padding-right: max(16px, env(safe-area-inset-right));
+      padding-bottom: calc(32px + env(safe-area-inset-bottom));
+      padding-left: max(16px, env(safe-area-inset-left));
+    }
+    a { color: var(--primary); }
+    .back {
+      display: inline-block;
+      padding: 8px 0;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    header { text-align: center; margin: 8px 0 20px; }
+    header img { width: 72px; height: 72px; border-radius: 16px; }
+    h1 { font-size: 24px; line-height: 1.25; margin: 12px 0 8px; }
+    .lead { color: var(--muted); margin: 0; }
+    section {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 16px;
+      margin: 0 0 16px;
+    }
+    h2 { font-size: 19px; line-height: 1.3; margin: 0 0 10px; }
+    h2 .step {
+      display: inline-block;
+      width: 28px;
+      height: 28px;
+      line-height: 28px;
+      margin-right: 8px;
+      border-radius: 14px;
+      background: var(--primary);
+      color: var(--on-primary);
+      font-size: 15px;
+      text-align: center;
+      vertical-align: 1px;
+    }
+    p { margin: 0 0 10px; }
+    p:last-child, ol:last-child, ul:last-child { margin-bottom: 0; }
+    ol, ul { margin: 0 0 10px; padding-left: 22px; }
+    li { margin: 0 0 6px; }
+    b { font-weight: 600; }
+    .address { font-weight: 600; }
+    .nowrap { white-space: nowrap; }
+    .tip {
+      background: var(--tip);
+      color: var(--on-tip);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 15px;
+    }
+    .icon {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      vertical-align: -4px;
+      color: var(--primary);
+    }
+    .open { text-align: center; margin: 24px 0 16px; }
+    .button {
+      display: inline-block;
+      padding: 12px 28px;
+      border-radius: 24px;
+      background: var(--primary);
+      color: var(--on-primary);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    footer { text-align: center; color: var(--muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <a class="back" href="./">‹ Về Gia Phả</a>
+    <header>
+      <img src="icons/apple-touch-icon.png" alt="">
+      <h1>Dùng Gia Phả trên iPhone, iPad</h1>
+      <p class="lead">Trên iPhone, iPad, Gia Phả là một trang web dùng như ứng dụng: không cần App Store,
+        chỉ cần Safari. Làm một lần theo các bước dưới đây.</p>
+    </header>
+
+    <section>
+      <h2><span class="step">1</span>Mở bằng Safari</h2>
+      <p>Mở địa chỉ <span class="address">nguyenlt1506.github.io/<wbr><span class="nowrap">gia-pha-web</span></span>
+        bằng <b>Safari</b>.</p>
+      <p class="tip">Bấm vào link trong Zalo, Messenger hay Facebook thì trang mở trong trình duyệt riêng của
+        các ứng dụng đó, không thêm vào màn hình chính được. Hãy bấm nút <b>⋯</b> ở góc màn hình rồi chọn
+        <b>Mở bằng Safari</b> (hoặc <b>Mở trong trình duyệt</b>).</p>
+    </section>
+
+    <section>
+      <h2><span class="step">2</span>Thêm vào màn hình chính</h2>
+      <ol>
+        <li>Bấm nút <b>Chia sẻ</b>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5H7a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7.5a2 2 0 0 0-2-2h-1.5M12 3v11M8.5 6.5 12 3l3.5 3.5"/></svg>
+          (ô vuông có mũi tên chỉ lên): trên iPhone ở thanh dưới cùng, trên iPad ở góc trên bên phải.
+          Không thấy nút này thì bấm nút <b>⋯</b> trước.</li>
+        <li>Chọn <b>Thêm vào MH chính</b>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 8.5v7M8.5 12h7"/></svg>
+          (có thể phải kéo danh sách xuống dưới mới thấy).</li>
+        <li>Bấm <b>Thêm</b>. Biểu tượng Gia Phả, hình cây vàng trên nền đỏ, hiện trên màn hình chính.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2><span class="step">3</span>Luôn mở từ màn hình chính</h2>
+      <ul>
+        <li>Mở Gia Phả bằng biểu tượng vừa thêm: app chạy toàn màn hình và dùng được cả khi không có mạng.</li>
+        <li>iPhone, iPad lưu dữ liệu của Gia Phả ở màn hình chính riêng với Safari, nên những gì đã nhập
+          trong Safari có thể không có ở đó. Hãy thêm vào màn hình chính trước, rồi mới nhập khóa hay
+          nhập dữ liệu.</li>
+        <li>Đừng dùng lâu dài trong Safari: Safari có thể tự xóa dữ liệu của trang web lâu ngày không mở
+          (khoảng 7 ngày dùng Safari). Gia Phả ở màn hình chính không bị xóa như vậy.</li>
+        <li>Xóa biểu tượng Gia Phả khỏi màn hình chính là xóa luôn dữ liệu trong đó: hãy kết nối Google
+          Drive hoặc sao lưu trước.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2><span class="step">4</span>Mở gia phả của dòng họ</h2>
+      <p>Người quản lý gia phả gửi cho bạn một tin nhắn mời có <b>khóa xem</b> (chỉ để xem) hoặc
+        <b>khóa sửa</b> (thêm, sửa được).</p>
+      <ol>
+        <li>Chạm giữ vào tin nhắn mời, chọn <b>Sao chép</b> để chép cả tin nhắn.</li>
+        <li>Mở Gia Phả, bấm <b>Mở gia phả trên Google Drive</b> (hoặc vào <b>Cài đặt</b> →
+          <b>Kết nối Google Drive</b>).</li>
+        <li>Bấm <b>Dán lời mời</b>. Nếu máy hỏi thì bấm <b>Dán</b>; nếu hiện một ô trống thì chạm giữ vào
+          ô rồi chọn <b>Dán</b>. Cũng có thể gõ khóa vào ô nhập khóa.</li>
+        <li>Bấm <b>Tiếp tục</b>, rồi <b>Tải về</b>.</li>
+      </ol>
+      <p>Khóa được lưu trên máy, chỉ cần nhập một lần. Từ đó Gia Phả tự đồng bộ mỗi khi bạn mở app và
+        có mạng.</p>
+    </section>
+
+    <section>
+      <h2><span class="step">5</span>Nhắc ngày giỗ</h2>
+      <p>Vào thẻ <b>Ngày giỗ</b>, bật <b>Nhắc ngày giỗ</b> và chọn báo trước 1, 3 hoặc 7 ngày.</p>
+      <p>iPhone, iPad không cho trang web tự báo lúc đang đóng, nên lời nhắc hiện ra khi bạn mở Gia Phả.
+        Thỉnh thoảng mở app để không lỡ ngày giỗ.</p>
+    </section>
+
+    <section>
+      <h2><span class="step">6</span>Sao lưu</h2>
+      <ul>
+        <li>Đã kết nối Google Drive thì gia phả nằm trên Drive của người quản lý: đổi máy hay lỡ xóa app,
+          chỉ cần thêm lại vào màn hình chính và nhập khóa.</li>
+        <li>Chỉ lưu trên máy thì nên sao lưu thường xuyên: <b>Cài đặt</b> → <b>Sao lưu ra tệp</b>, rồi chọn
+          nơi cất (Lưu vào Tệp, Zalo, Mail…). Trên iOS cũ, app hiện nội dung sao lưu để bạn sao chép, rồi
+          dán vào Ghi chú hoặc gửi cho chính mình.</li>
+        <li>Nhập lại: <b>Cài đặt</b> → <b>Nhập từ tệp</b>, hoặc <b>Dán JSON đã sao chép</b>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2><span class="step">7</span>Cập nhật</h2>
+      <p>Gia Phả tự cập nhật. Khi có bản mới, app tải về lúc bạn mở và có mạng, rồi dùng bản mới từ lần
+        mở sau. Muốn dùng ngay thì tắt hẳn Gia Phả (vuốt lên trong màn hình đa nhiệm) rồi mở lại.</p>
+    </section>
+
+    <section>
+      <h2>Mời người trong họ</h2>
+      <p>Người quản lý vào <b>Cài đặt</b> → <b>Gửi khóa xem</b> để gửi lời mời qua Zalo, tin nhắn…
+        <b>Gửi khóa sửa</b> chỉ dành cho người tin cậy, vì khóa sửa thay đổi được gia phả của cả họ.
+        Lời mời có sẵn địa chỉ trang web và trang hướng dẫn này. Ai dùng điện thoại Android thì cài ứng
+        dụng Gia Phả cho Android.</p>
+    </section>
+
+    <p class="open"><a class="button" href="./">Mở Gia Phả</a></p>
+    <footer>
+      Cần iOS 12 trở lên (iPhone 5s, iPad Air, iPad mini 2 và các đời sau).<br>
+      Dữ liệu gia phả chỉ nằm trên máy của bạn và trên Google Drive của người quản lý (khi đã kết nối).
+    </footer>
+  </div>
+</body>
+</html>

@@ -661,7 +661,11 @@ export const Invite = {
       "Địa chỉ: " + url,
       (canEdit ? "Khóa sửa (giữ kín, chỉ gửi người tin cậy): " : "Khóa xem: ") + key,
     ];
-    if (webUrl) lines.push("Trên iPhone, iPad: mở " + webUrl + " bằng Safari rồi làm như trên.");
+    if (webUrl) {
+      // The guide's address ends the message, so no punctuation sticks to it.
+      lines.push("Trên iPhone, iPad: mở " + webUrl + " bằng Safari rồi làm như trên. Hướng dẫn: " +
+        webUrl + "huong-dan.html");
+    }
     return lines.join("\n");
   },
 };

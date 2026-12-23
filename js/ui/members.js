@@ -168,7 +168,8 @@ function installTip(ctx) {
   if (ctx.prefs.get("installTipClosed")) return null;
   const tip = h("div", { class: "install-tip" },
     h("span", null, "Để dùng như ứng dụng: bấm nút Chia sẻ của Safari rồi chọn “Thêm vào MH chính”. " +
-      "Từ đó Gia Phả mở toàn màn hình và dùng được cả khi không có mạng."),
+      "Từ đó Gia Phả mở toàn màn hình và dùng được cả khi không có mạng. ",
+      h("a", { class: "link", href: "huong-dan.html" }, "Xem hướng dẫn")),
     iconButton("close", "Đóng", function () {
       ctx.prefs.set("installTipClosed", true);
       if (tip.parentNode) tip.parentNode.removeChild(tip);

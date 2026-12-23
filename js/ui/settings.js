@@ -89,7 +89,8 @@ export function SettingsScreen(ctx) {
     if (ctx.platform.ios && !ctx.platform.standalone) {
       footer += "\nMẹo: trong Safari bấm nút Chia sẻ rồi “Thêm vào MH chính” để mở Gia Phả như một ứng dụng.";
     }
-    cards.appendChild(h("p", { class: "footer-note" }, footer));
+    cards.appendChild(h("p", { class: "footer-note" }, footer, "\n",
+      h("a", { class: "link", href: "huong-dan.html" }, "Hướng dẫn dùng trên iPhone, iPad")));
     body.scrollTop = top;
   }
 
