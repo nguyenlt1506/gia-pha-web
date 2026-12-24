@@ -1,4 +1,4 @@
-// Records of the family: people and couples (Model.kt).
+// Records of the family: people, couples and events (Model.kt).
 
 import { emptyDate } from "./dates.js";
 
@@ -72,9 +72,33 @@ export function otherPartner(marriage, memberId) {
   return null;
 }
 
+/**
+ * An event of the family that whoever manages it announces to everyone (thanh minh, họp họ,
+ * đóng góp…): a title, a day on either calendar, maybe a time ("HH:mm") and details. A yearly
+ * event needs no year; when it has one, it starts that year.
+ */
+export function newEvent(fields) {
+  const f = fields || {};
+  return {
+    uid: f.uid || newUid(),
+    title: f.title || "",
+    date: dateOrEmpty(f.date, false),
+    time: f.time || "",
+    yearly: !!f.yearly,
+    details: f.details || "",
+    createdAt: f.createdAt || 0,
+    updatedAt: f.updatedAt || 0,
+  };
+}
+
 export const MEMBER = "member";
 export const MARRIAGE = "marriage";
 export const META = "meta";
+export const EVENT = "event";
+/** A person's photo (photos.js). */
+export const PHOTO = "photo";
+/** Events and photos travel only to servers from version 3 on; older ones would drop them. */
+export const EVENTS_SERVER_VERSION = 3;
 /** The family name is a single record with this uid. */
 export const FAMILY_UID = "family";
 

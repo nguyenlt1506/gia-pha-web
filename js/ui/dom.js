@@ -44,6 +44,7 @@ const ICONS = {
   back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
   close: "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
   add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+  camera: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z",
   edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
   more: "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
   search: "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
@@ -257,13 +258,26 @@ export function tag(text, kind) {
   return h("span", { class: "tag tag-" + (kind || "gold") }, text);
 }
 
-/** Round badge with the first letter of the given name, blue for men and rose for women. */
-export function avatar(member, size) {
+let photoLookup = null;
+/** Where avatars find photos: fn(member) returns a picture address or null. */
+export function setPhotoLookup(fn) {
+  photoLookup = fn;
+}
+
+/**
+ * Round badge with the person's photo, or the first letter of their name, blue for men and
+ * rose for women. `photo` (a picture address, or null for none) replaces the person's own.
+ */
+export function avatar(member, size, photo) {
   const s = size || 40;
-  return h("span", {
-    class: "avatar " + (member.gender === "FEMALE" ? "female" : "male") + (member.isDeceased ? " deceased" : ""),
+  const url = photo !== undefined ? photo : photoLookup ? photoLookup(member) : null;
+  const el = h("span", {
+    class: "avatar " + (member.gender === "FEMALE" ? "female" : "male") + (member.isDeceased ? " deceased" : "") +
+      (url ? " photo" : ""),
     style: "width:" + s + "px;height:" + s + "px;font-size:" + Math.round(s * 0.42) + "px",
-  }, initial(member.fullName));
+  }, url ? null : initial(member.fullName));
+  if (url) el.appendChild(h("img", { src: url, alt: "", draggable: "false" }));
+  return el;
 }
 
 /** A person as a list row: avatar, name, one line of context. */

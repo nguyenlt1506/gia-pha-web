@@ -2164,3 +2164,177 @@ body.no-tabs #snackbars {
 
 /* The family name asked for when adding a book. */
 .book-name-field { margin: 16px 0 4px; }
+
+/* ---------------------------------------------------------------- events of the family */
+
+.gio-section {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-height: 48px;
+  margin-top: 18px;
+  margin-bottom: 6px;
+}
+
+.gio-section-title {
+  -webkit-flex: 1;
+  flex: 1;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.gio-add {
+  height: 36px;
+  padding: 0 14px 0 10px;
+}
+
+.gio-empty {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--on-surface-variant);
+  padding: 4px 4px 8px;
+}
+
+.event-date {
+  background: var(--tertiary-container, var(--secondary-container));
+  color: var(--on-tertiary-container, var(--on-secondary-container));
+}
+
+.event-card.past {
+  opacity: 0.72;
+}
+
+/* The first line of the details, at most two lines on the card. */
+.event-card .gio-extra {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.gio-count.past .gio-count-today {
+  font-weight: 500;
+  color: var(--on-surface-variant);
+}
+
+.event-detail > * + * {
+  margin-top: 8px;
+}
+
+.event-detail-when {
+  color: var(--on-surface);
+  font-weight: 500;
+}
+
+.event-detail-count {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.event-detail-text {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.check-row {
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+  padding: 4px 0;
+}
+
+.check-row > .checkbox {
+  margin: 2px 14px 0 2px;
+  -webkit-flex: none;
+  flex: none;
+}
+
+.check-title {
+  display: block;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.check-sub {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--on-surface-variant);
+}
+
+/* ---------------------------------------------------------------- photos of people */
+
+.avatar.photo {
+  overflow: hidden;
+  background: var(--surface-container-high, var(--secondary-container));
+}
+
+.avatar.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.avatar.clickable {
+  cursor: pointer;
+}
+
+.photo-field {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.photo-field > .avatar {
+  margin-right: 16px;
+}
+
+.photo-texts {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+
+.photo-actions {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.photo-actions .btn-tonal {
+  margin-right: 8px;
+}
+
+/* The file chooser behind "Chọn ảnh": out of sight, but still allowed to open on iPhone. */
+.hidden-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.photo-view {
+  text-align: center;
+}
+
+.photo-view img {
+  display: inline-block;
+  width: 100%;
+  max-width: 320px;
+  border-radius: 12px;
+}

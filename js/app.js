@@ -1,19 +1,22 @@
 // The app shell: storage, the screens and the way between them (AppNavigation.kt), the bottom
-// tabs, the automatic sync (SyncScheduler) and the giỗ reminders when the app is opened.
+// tabs, the automatic sync (SyncScheduler) and the reminders of giỗ and events when the app is
+// opened.
 
 import { FamilyDb, FamilyRepository, MemoryStorage } from "./db.js";
 import { SettingsStore, SyncStore, isConnected, canEdit } from "./settings.js";
-import { SyncEngine, Invite } from "./sync.js";
+import { SyncEngine, Invite, waitingForServer } from "./sync.js";
+import { PhotoStore, photoUrl, deleteBookPhotos } from "./photos.js";
 import { Books, keysOf, bookTitle, addBook } from "./books.js";
 import { sampleFamily, SAMPLE_FAMILY_NAME } from "./sample.js";
 import { now as clockNow } from "./model.js";
 import { SYNC_URL } from "./config.js";
-import { h, icon, setHosts, snackbar, closeAllOverlays } from "./ui/dom.js";
+import { h, icon, setHosts, snackbar, closeAllOverlays, setPhotoLookup } from "./ui/dom.js";
 import { MembersScreen } from "./ui/members.js";
 import { DetailScreen } from "./ui/detail.js";
 import { EditScreen } from "./ui/edit.js";
 import { TreeScreen } from "./ui/tree.js";
 import { GioScreen, showDueReminders } from "./ui/gio.js";
+import { EventEditScreen } from "./ui/event.js";
 import { SettingsScreen } from "./ui/settings.js";
 import { JoinScreen } from "./ui/join.js";
 
@@ -25,7 +28,7 @@ const BOOKS_KEY = "giapha.books";
 const TABS = [
   { name: "members", label: "Thành viên", icon: "people", make: MembersScreen },
   { name: "tree", label: "Cây gia phả", icon: "tree", make: TreeScreen },
-  { name: "gio", label: "Ngày giỗ", icon: "calendar", make: GioScreen },
+  { name: "gio", label: "Giỗ & sự kiện", icon: "calendar", make: GioScreen },
   { name: "settings", label: "Cài đặt", icon: "settings", make: SettingsScreen },
 ];
 
@@ -109,8 +112,19 @@ function start() {
   const settings = new SettingsStore(storage, keys.settings);
   const syncStore = new SyncStore(storage, keys.sync);
   const db = new FamilyDb(storage, keys.data);
-  const repo = new FamilyRepository(db, function () { scheduleSync(SYNC_AFTER_CHANGE_MS); });
-  const engine = new SyncEngine(db, syncStore, settings);
+  const photos = new PhotoStore(keys.data);
+  const repo = new FamilyRepository(db, function () { scheduleSync(SYNC_AFTER_CHANGE_MS); }, photos);
+  const engine = new SyncEngine(db, syncStore, settings, null, photos);
+  /** The picture address of a person's photo, or null. */
+  function photoOf(member) {
+    const p = member && member.uid ? photos.ofMember(member.uid) : null;
+    if (!p) return null;
+    if (!p.url) p.url = photoUrl(p.jpeg);
+    return p.url;
+  }
+  setPhotoLookup(photoOf);
+  // Screens draw again when photos arrive (read from the browser, or from Google Drive).
+  photos.subscribe(function () { db.touch(); });
   const prefsKey = "giapha.prefs";
 
   // ---- the page ----
@@ -168,11 +182,31 @@ function start() {
       },
     },
     family: function () { return db.snapshot(); },
+    /** The events of the family; the same array until something changes. */
+    events: function () { return db.eventsSnapshot(); },
+    event: function (uid) { return db.event(uid); },
     familyName: function () { return settings.familyName; },
     syncState: function () { return syncStore.state; },
     connected: function () { return isConnected(syncStore.state); },
     canEdit: function () { return canEdit(syncStore.state); },
     syncRunning: function () { return engine.running; },
+    /** Events and photos held back because the server's Code.gs is older than version 3. */
+    waitingForServer: function () { return waitingForServer(syncStore.state, db); },
+    /** The server had no room left for a photo sent from here. */
+    photosFull: function () { return syncStore.state.photosFull === true; },
+    photoOf: photoOf,
+    hasPhotos: function () { return photos.size > 0; },
+    /** Gives the person this photo (a square JPEG in base64), or takes it away with null. */
+    setPhoto: function (memberId, jpeg) { repo.setPhoto(memberId, jpeg); },
+    /** The photos for a backup file: [{memberId, jpeg}]. */
+    photosForBackup: function () {
+      const out = [];
+      for (const m of db.allMembers()) {
+        const p = photos.ofMember(m.uid);
+        if (p) out.push({ memberId: m.id, jpeg: p.jpeg });
+      }
+      return out;
+    },
     defaultSyncUrl: function () { return syncStore.state.url || SYNC_URL; },
     snackbar: function (text) { snackbar(text); },
 
@@ -189,7 +223,8 @@ function start() {
     },
     /** Deletes the book in use from this device (not from Google Drive) and opens another. */
     removeBook: function () {
-      if (books.remove(books.current)) reopen();
+      const gone = keysOf(books.current).data;
+      if (books.remove(books.current)) deleteBookPhotos(gone).then(reopen, reopen);
     },
     /** Another book on this device already linked to that family on Google Drive, or null. */
     linkedBook: function (url, key, epoch) {
@@ -220,6 +255,8 @@ function start() {
     deleteMember: function (id) { repo.deleteMember(id); },
     addSpouse: function (a, b) { repo.addSpouse(a, b); },
     setParent: function (childId, parentId, asFather) { repo.setParent(childId, parentId, asFather); },
+    saveEvent: function (event) { return repo.saveEvent(event); },
+    deleteEvent: function (uid) { repo.deleteEvent(uid); },
     loadSample: function () {
       const sample = sampleFamily();
       repo.replaceAll(sample.members, sample.marriages);
@@ -232,15 +269,15 @@ function start() {
       if (settings.familyName === SAMPLE_FAMILY_NAME) nameFamily("");
       ctx.treeRootId = null;
     },
-    /** Replaces everything here with the backup. */
+    /** Replaces everything here with the backup (the events only when the file has them). */
     restore: function (backup) {
-      repo.replaceAll(backup.members, backup.marriages);
+      repo.replaceAll(backup.members, backup.marriages, backup.events, backup.photos);
       if (backup.familyName != null) nameFamily(backup.familyName);
       ctx.treeRootId = null;
     },
     /** Adds the people of the backup next to the ones already here; returns how many. */
     append: function (backup) {
-      const count = repo.appendAll(backup.members, backup.marriages);
+      const count = repo.appendAll(backup.members, backup.marriages, backup.events, backup.photos);
       if (!settings.familyName.trim() && backup.familyName && backup.familyName.trim()) nameFamily(backup.familyName);
       return count;
     },
@@ -281,15 +318,32 @@ function start() {
     location.reload();
   }
 
-  /** Each book's people and settings, for the giỗ reminders: they cover every book here. */
+  /** Each book's people, events and settings, for the reminders: they cover every book here. */
   function reminderSources() {
     return books.ids.map(function (id) {
       if (id === books.current) {
-        return { id: id, title: bookTitle(settings.familyName), family: function () { return db.snapshot(); }, settings: settings };
+        return {
+          id: id,
+          title: bookTitle(settings.familyName),
+          family: function () { return db.snapshot(); },
+          events: function () { return db.eventsSnapshot(); },
+          settings: settings,
+        };
       }
       const k = keysOf(id);
       const s = new SettingsStore(storage, k.settings);
-      return { id: id, title: bookTitle(s.familyName), family: function () { return new FamilyDb(storage, k.data).snapshot(); }, settings: s };
+      let other = null;
+      const open = function () {
+        if (!other) other = new FamilyDb(storage, k.data);
+        return other;
+      };
+      return {
+        id: id,
+        title: bookTitle(s.familyName),
+        family: function () { return open().snapshot(); },
+        events: function () { return open().eventsSnapshot(); },
+        settings: s,
+      };
     });
   }
 
@@ -315,6 +369,7 @@ function start() {
       case "member": return DetailScreen(ctx, route.params);
       case "edit": return EditScreen(ctx, route.params);
       case "join": return JoinScreen(ctx, route.params);
+      case "event": return EventEditScreen(ctx, route.params);
       default: return null;
     }
   }

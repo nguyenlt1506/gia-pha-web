@@ -3,11 +3,13 @@
 // or with the page tao-gia-pha.html: the "format" line may be left out (or the whole file may
 // be just the list of people), ids may be any text, gender may be "nam"/"nữ", dates may be
 // text such as "12/3/1950", "3/1950", "1950" or "8/7 âm", and each person may list their
-// husband or wife in "spouseIds" instead of a separate "marriages" list.
+// husband or wife in "spouseIds" instead of a separate "marriages" list. The events of the
+// family are in "events"; a file without that list says nothing about them. Photos are in
+// "photos": [{memberId, jpeg}], the square JPEG in base64.
 
 import { fold, clean } from "./text.js";
 import { emptyDate, isEmptyDate, validateDate } from "./dates.js";
-import { newMember, newMarriage } from "./model.js";
+import { newMember, newMarriage, newEvent, newUid } from "./model.js";
 
 const FORMAT = "giapha-backup";
 const VERSION = 1;
@@ -20,7 +22,8 @@ export class BackupError extends Error {
   }
 }
 
-export function encode(members, marriages, familyName, exportedAt) {
+/** `photos`: [{memberId, jpeg}] for the people who have one. */
+export function encode(members, marriages, familyName, exportedAt, events, photos) {
   const root = {
     format: FORMAT,
     version: VERSION,
@@ -31,7 +34,80 @@ export function encode(members, marriages, familyName, exportedAt) {
       return { partner1Id: m.partner1Id, partner2Id: m.partner2Id };
     }),
   };
+  if (events) {
+    root.events = events.slice().sort(function (a, b) { return (a.createdAt - b.createdAt) || (a.uid < b.uid ? -1 : 1); })
+      .map(eventToJson);
+  }
+  if (photos && photos.length) {
+    root.photos = photos.slice().sort(function (a, b) { return a.memberId - b.memberId; })
+      .map(function (p) { return { memberId: p.memberId, jpeg: p.jpeg }; });
+  }
   return JSON.stringify(root, null, 2);
+}
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+/** The same limit as the server's for one photo. */
+const MAX_PHOTO_CHARS = 400000;
+
+/** Photos of people in the file, by the ids the file gives them (the ones that are kept). */
+function photosFromJson(list, ids) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const o of list) {
+    if (!isObject(o)) continue;
+    const id = ids.get(keyOf(o.memberId));
+    let jpeg = typeof o.jpeg === "string" ? o.jpeg.trim() : "";
+    if (jpeg.indexOf("data:image/jpeg;base64,") === 0) jpeg = jpeg.slice(23);
+    if (id == null || seen.has(id) || !jpeg || jpeg.length > MAX_PHOTO_CHARS || !BASE64.test(jpeg)) continue;
+    seen.add(id);
+    out.push({ memberId: id, jpeg: jpeg });
+  }
+  return out;
+}
+
+function eventToJson(e) {
+  const o = { uid: e.uid, title: e.title, date: dateToJson(e.date) };
+  if (e.time) o.time = e.time;
+  o.yearly = !!e.yearly;
+  putText(o, "details", e.details);
+  o.createdAt = e.createdAt;
+  o.updatedAt = e.updatedAt;
+  return o;
+}
+
+/**
+ * The events of a file, or null when it has no "events" list. An event that cannot be used
+ * (no title, no day and month) is left out.
+ */
+function eventsFromJson(list) {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  const seen = new Set();
+  for (const o of list) {
+    if (!isObject(o)) continue;
+    const title = text(o, "title");
+    const date = isObject(o.date) ? dateFromJson(o.date) : typeof o.date === "string" ? parseDate(o.date) : null;
+    if (!title || !date || date.day == null || date.month == null) continue;
+    const yearly = optBoolean(o.yearly);
+    if (date.year == null && !yearly) continue;
+    if (validateDate(date, 9999) != null) continue;
+    let uid = typeof o.uid === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(o.uid) ? o.uid : newUid();
+    if (seen.has(uid)) uid = newUid();
+    seen.add(uid);
+    const time = typeof o.time === "string" && /^\d{2}:\d{2}$/.test(o.time) ? o.time : "";
+    out.push(newEvent({
+      uid: uid,
+      title: title,
+      date: date,
+      time: time,
+      yearly: yearly,
+      details: o.details == null ? "" : String(o.details).trim(),
+      createdAt: optLong(o.createdAt, 0),
+      updatedAt: optLong(o.updatedAt, 0),
+    }));
+  }
+  return out;
 }
 
 function byId(a, b) {
@@ -42,7 +118,10 @@ function isObject(v) {
   return v != null && typeof v === "object" && !Array.isArray(v);
 }
 
-/** Parses and cleans a backup or a hand-written family file: {familyName, members, marriages}. */
+/**
+ * Parses and cleans a backup or a hand-written family file: {familyName, members, marriages,
+ * events, photos}; `events` is null when the file has no such list.
+ */
 export function decode(text) {
   const body = String(text).replace(/^\uFEFF/, "").trim();
   let root;
@@ -130,7 +209,13 @@ function readContents(root) {
   const marriages = pairs.map(function (p) { return newMarriage(p[0], p[1]); });
 
   const familyName = root.familyName == null ? null : String(root.familyName).trim();
-  return { familyName: familyName, members: members, marriages: marriages };
+  return {
+    familyName: familyName,
+    members: members,
+    marriages: marriages,
+    events: eventsFromJson(root.events),
+    photos: photosFromJson(root.photos, ids),
+  };
 }
 
 /**

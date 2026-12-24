@@ -1,4 +1,5 @@
-// The family kept on this device (in localStorage), with the outbox of changes waiting for
+// The family kept on this device (in localStorage): people, couples and the events of the
+// family, with the outbox of changes waiting for
 // Google Drive (GiaPhaDatabase, FamilyDao, SyncDao and FamilyRepository in the Android app).
 //
 // Every change runs in transaction(): it works on copies and is written to storage in one
@@ -6,7 +7,8 @@
 // leaves everything as it was.
 
 import { FamilyData, Generations } from "./family.js";
-import { newMarriage, newUid, otherPartner, now as clockNow, MEMBER, MARRIAGE, META, FAMILY_UID } from "./model.js";
+import { newMarriage, newUid, otherPartner, now as clockNow, MEMBER, MARRIAGE, META, EVENT, PHOTO, FAMILY_UID } from "./model.js";
+import { PhotoStore, photoUid } from "./photos.js";
 
 const STORAGE_KEY = "giapha.data";
 
@@ -30,6 +32,8 @@ export class FamilyDb {
     for (const m of raw.members || []) this.members.set(m.id, m);
     this.marriages = new Map();
     for (const m of raw.marriages || []) this.marriages.set(m.id, m);
+    this.events = new Map();
+    for (const e of raw.events || []) if (e && e.uid) this.events.set(e.uid, e);
     this.outbox = new Map();
     const box = raw.outbox || {};
     for (const uid of Object.keys(box)) this.outbox.set(uid, box[uid]);
@@ -41,6 +45,7 @@ export class FamilyDb {
     this.members.forEach((m) => { if (m.id > this.seq.member) this.seq.member = m.id; });
     this.marriages.forEach((m) => { if (m.id > this.seq.marriage) this.seq.marriage = m.id; });
     this.snapshotCache = null;
+    this.eventsCache = null;
     this.reindex();
   }
 
@@ -70,11 +75,30 @@ export class FamilyDb {
     return this.snapshotCache;
   }
 
+  /** Screens draw again (a photo arrived): the next snapshot is a new object. */
+  touch() {
+    this.snapshotCache = null;
+    for (const l of this.listeners.slice()) {
+      try {
+        l();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  }
+
+  /** Every event of the family, in no order; the same array until the next change. */
+  eventsSnapshot() {
+    if (!this.eventsCache) this.eventsCache = Array.from(this.events.values());
+    return this.eventsCache;
+  }
+
   /** Runs `block(db)` as one change, written to storage at the end. Returns what it returns. */
   transaction(block) {
     const saved = {
       members: this.members,
       marriages: this.marriages,
+      events: this.events,
       outbox: this.outbox,
       seq: this.seq,
       memberUids: this.memberUids,
@@ -82,6 +106,7 @@ export class FamilyDb {
     };
     this.members = new Map(this.members);
     this.marriages = new Map(this.marriages);
+    this.events = new Map(this.events);
     this.outbox = new Map(this.outbox);
     this.seq = { member: this.seq.member, marriage: this.seq.marriage };
     this.memberUids = new Map(this.memberUids);
@@ -95,6 +120,7 @@ export class FamilyDb {
       throw e;
     }
     this.snapshotCache = null;
+    this.eventsCache = null;
     for (const l of this.listeners.slice()) {
       try {
         l();
@@ -113,6 +139,7 @@ export class FamilyDb {
       seq: this.seq,
       members: Array.from(this.members.values()),
       marriages: Array.from(this.marriages.values()),
+      events: Array.from(this.events.values()),
       outbox: box,
     };
     try {
@@ -259,6 +286,28 @@ export class FamilyDb {
     }
   }
 
+  // ---- events of the family (by uid: they have no local id) ----
+
+  allEvents() {
+    return Array.from(this.events.values());
+  }
+
+  event(uid) {
+    return this.events.get(uid) || null;
+  }
+
+  putEvent(e) {
+    this.events.set(e.uid, Object.assign({}, e));
+  }
+
+  deleteEvent(uid) {
+    this.events.delete(uid);
+  }
+
+  deleteAllEvents() {
+    this.events = new Map();
+  }
+
   // ---- outbox: changes made here that Google Drive has not received yet ----
 
   queue(uid, kind, deleted, stamp) {
@@ -297,6 +346,14 @@ export class FamilyDb {
     this.marriages.forEach((m) => this.queue(m.uid, MARRIAGE, deleted, stamp));
   }
 
+  queueEvent(uid, deleted, stamp) {
+    this.queue(uid, EVENT, deleted, stamp);
+  }
+
+  queueAllEvents(deleted, stamp) {
+    this.events.forEach((e) => this.queue(e.uid, EVENT, deleted, stamp));
+  }
+
   outboxEntries() {
     return Array.from(this.outbox.values());
   }
@@ -332,9 +389,11 @@ export function parentLink(childId, asFather) {
  * the sync itself, not through here.
  */
 export class FamilyRepository {
-  constructor(db, onLocalChange) {
+  /** `photos`: the PhotoStore of this book (one in memory when not given). */
+  constructor(db, onLocalChange, photos) {
     this.db = db;
     this.onLocalChange = onLocalChange || function () {};
+    this.photos = photos || new PhotoStore("memory", null);
   }
 
   get family() {
@@ -432,7 +491,10 @@ export class FamilyRepository {
    * children are not sent again: every device unlinks them itself when the deletion arrives.
    */
   deleteMember(id) {
+    const photos = this.photos;
     return this.change(function (db, now) {
+      const m = db.member(id);
+      if (m) removePhoto(db, photos, photoUid(m.uid), now);
       db.unlinkAsFather(id);
       db.unlinkAsMother(id);
       db.queueMarriageDeletionsOf(id, now);
@@ -442,8 +504,14 @@ export class FamilyRepository {
     });
   }
 
-  replaceAll(members, marriages) {
+  /**
+   * Replaces the people and couples with these. `events`, when given (a backup that has them,
+   * even none), replaces the events too; otherwise the events stay as they are.
+   */
+  replaceAll(members, marriages, events, photos) {
+    const store = this.photos;
     return this.change(function (db, now) {
+      for (const p of store.all()) removePhoto(db, store, p.uid, now);
       db.queueAllMarriages(true, now);
       db.queueAllMembers(true, now);
       db.deleteAllMarriages();
@@ -452,6 +520,17 @@ export class FamilyRepository {
       for (const m of marriages) db.insertMarriage(Object.assign({}, m, { updatedAt: now }));
       db.queueAllMembers(false, now);
       db.queueAllMarriages(false, now);
+      // Photos of the file belong to its people by their id in the file, kept here.
+      for (const p of photos || []) {
+        const m = db.member(p.memberId);
+        if (m) putPhoto(db, store, m.uid, p.jpeg, now);
+      }
+      if (events) {
+        db.queueAllEvents(true, now);
+        db.deleteAllEvents();
+        for (const e of events) db.putEvent(stamped(e, now));
+        db.queueAllEvents(false, now);
+      }
     });
   }
 
@@ -459,8 +538,15 @@ export class FamilyRepository {
    * Adds `members` next to the people already here. Their ids only link them to each other
    * inside the imported file; every one of them gets a new id. Returns the count.
    */
-  appendAll(members, marriages) {
+  appendAll(members, marriages, events, photos) {
+    const store = this.photos;
     return this.change(function (db, now) {
+      // Events keep their uid; one already here (the same file added twice) is not repeated.
+      for (const e of events || []) {
+        if (db.event(e.uid)) continue;
+        db.putEvent(stamped(e, now));
+        db.queueEvent(e.uid, false, now);
+      }
       const newIds = new Map();
       for (const m of members) {
         newIds.set(m.id, db.insertMember(Object.assign({}, stamped(m, now), {
@@ -478,16 +564,54 @@ export class FamilyRepository {
         const b = newIds.get(marriage.partner2Id);
         if (a != null && b != null && a !== b) ensureMarried(db, a, b, now);
       }
+      for (const p of photos || []) {
+        const m = newIds.has(p.memberId) ? db.member(newIds.get(p.memberId)) : null;
+        if (m) putPhoto(db, store, m.uid, p.jpeg, now);
+      }
       return members.length;
     });
   }
 
   clearAll() {
+    const store = this.photos;
     return this.change(function (db, now) {
+      for (const p of store.all()) removePhoto(db, store, p.uid, now);
       db.queueAllMarriages(true, now);
       db.queueAllMembers(true, now);
+      db.queueAllEvents(true, now);
       db.deleteAllMarriages();
       db.deleteAllMembers();
+      db.deleteAllEvents();
+    });
+  }
+
+  /** Gives the person `memberId` this photo (a square JPEG in base64), or takes it away with null. */
+  setPhoto(memberId, jpeg) {
+    const store = this.photos;
+    return this.change(function (db, now) {
+      const m = db.member(memberId);
+      if (!m) return;
+      if (jpeg) putPhoto(db, store, m.uid, jpeg, now);
+      else removePhoto(db, store, photoUid(m.uid), now);
+    });
+  }
+
+  /** Adds or changes an event of the family. Returns its uid. */
+  saveEvent(event) {
+    return this.change(function (db, now) {
+      const before = db.event(event.uid);
+      const createdAt = before ? before.createdAt : event.createdAt > 0 ? event.createdAt : now;
+      db.putEvent(Object.assign({}, event, { createdAt: createdAt, updatedAt: now }));
+      db.queueEvent(event.uid, false, now);
+      return event.uid;
+    });
+  }
+
+  deleteEvent(uid) {
+    return this.change(function (db, now) {
+      if (!db.event(uid)) return;
+      db.queueEvent(uid, true, now);
+      db.deleteEvent(uid);
     });
   }
 
@@ -497,7 +621,19 @@ export class FamilyRepository {
   }
 }
 
-/** People typed into a file have no timestamps yet. */
+function putPhoto(db, store, memberUid, jpeg, now) {
+  const uid = photoUid(memberUid);
+  store.put({ uid: uid, memberUid: memberUid, jpeg: jpeg, updatedAt: now });
+  db.queue(uid, PHOTO, false, now);
+}
+
+function removePhoto(db, store, uid, now) {
+  if (!store.get(uid)) return;
+  store.remove(uid);
+  db.queue(uid, PHOTO, true, now);
+}
+
+/** People and events typed into a file have no timestamps yet. */
 function stamped(m, now) {
   if (m.createdAt > 0 && m.updatedAt > 0) return m;
   return Object.assign({}, m, { createdAt: m.createdAt > 0 ? m.createdAt : now, updatedAt: now });

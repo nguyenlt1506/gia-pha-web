@@ -89,8 +89,23 @@ export function DetailScreen(ctx, params) {
     tags.push(tag(member.gender === "FEMALE" ? "Nữ" : "Nam", "neutral"));
     if (member.birthOrder != null) tags.push(tag(member.birthOrder === 1 ? "Con trưởng" : "Con thứ " + member.birthOrder, "neutral"));
     tags.push(member.isDeceased ? tag("Đã mất", "neutral") : tag("Còn sống", "green"));
+    const picture = avatar(member, 72);
+    const photo = ctx.photoOf(member);
+    if (photo) {
+      // The photo, bigger.
+      picture.classList.add("clickable");
+      picture.setAttribute("role", "button");
+      picture.setAttribute("aria-label", "Xem ảnh");
+      picture.addEventListener("click", function () {
+        dialog({
+          title: member.fullName,
+          content: h("div", { class: "photo-view" }, h("img", { src: photo, alt: "Ảnh " + member.fullName })),
+          actions: [{ label: "Đóng" }],
+        });
+      });
+    }
     return h("div", { class: "person-head" },
-      avatar(member, 72),
+      picture,
       h("div", { class: "person-head-texts" },
         h("h1", { class: "person-name" }, member.fullName),
         member.otherName.trim() ? h("div", { class: "person-other" }, member.otherName) : null,

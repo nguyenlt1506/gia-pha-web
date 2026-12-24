@@ -65,7 +65,8 @@ function isLeapYear(y) {
   return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 }
 
-function daysInSolarMonth(month, year) {
+/** Days of a solar month; February has 29 when the year is not known. */
+export function daysInSolarMonth(month, year) {
   if (month === 2) return year == null || isLeapYear(year) ? 29 : 28;
   if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
   return 31;

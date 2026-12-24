@@ -1,9 +1,10 @@
-// When to remind about death anniversaries (GioReminders.kt). Every giỗ gets one reminder as
-// soon as it is `daysBefore` days away or closer, and one more on the day itself. What was
-// shown is remembered by key, so a day the app was not opened is caught up the next time and
-// opening it twice on the same day never repeats a reminder.
+// When to remind about death anniversaries and the events of the family (GioReminders.kt).
+// Every giỗ and event gets one reminder as soon as it is `daysBefore` days away or closer, and
+// one more on the day itself. What was shown is remembered by key, so a day the app was not
+// opened is caught up the next time and opening it twice on the same day never repeats one.
 
 import { upcomingGio, solarWithWeekday } from "./dates.js";
+import { eventList, eventWhen } from "./events.js";
 import { jdOf } from "./lunar.js";
 
 export function reminderTitle(o) {
@@ -33,7 +34,32 @@ export function dueReminders(data, today, daysBefore, alreadySent) {
   return out;
 }
 
-/** Drops the keys of anniversaries that are over, so the list never grows. */
+export function eventReminderTitle(o) {
+  const title = o.event.title;
+  if (o.daysLeft === 0) return "Hôm nay: " + title;
+  if (o.daysLeft === 1) return "Ngày mai: " + title;
+  return "Còn " + o.daysLeft + " ngày: " + title;
+}
+
+/** "Thứ sáu, 16/04/2027 · 8:00 · ngày 10 tháng 3 âm lịch" */
+export function eventReminderText(o) {
+  return eventWhen(o.event, o.date);
+}
+
+/** Event reminders to show now: [{occurrence, key}], the occurrence as in eventList. */
+export function dueEventReminders(events, today, daysBefore, alreadySent) {
+  const sent = new Set(alreadySent || []);
+  const out = [];
+  for (const o of eventList(events, today)) {
+    if (o.daysLeft == null || o.daysLeft < 0 || o.daysLeft > daysBefore) continue;
+    const kind = o.daysLeft === 0 ? "day" : "ahead";
+    const key = o.event.uid + "@" + jdOf(o.date) + ":" + kind;
+    if (!sent.has(key)) out.push({ occurrence: o, key: key });
+  }
+  return out;
+}
+
+/** Drops the keys of anniversaries and events that are over, so the list never grows. */
 export function stillNeeded(keys, today) {
   const todayJd = jdOf(today);
   return (keys || []).filter(function (key) {

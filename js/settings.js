@@ -65,7 +65,7 @@ export class SettingsStore extends JsonStore {
       hideDaughters: false,
       /** The tree shows daughters but not their children (cháu ngoại). */
       hideDaughtersChildren: false,
-      /** Reminders of the coming death anniversaries when the app is opened. */
+      /** Reminders of the coming death anniversaries and events when the app is opened. */
       gioReminders: false,
       gioDaysBefore: DEFAULT_DAYS_BEFORE,
       /** Keys of the reminders already shown (see dueReminders). */
@@ -84,7 +84,11 @@ export class SettingsStore extends JsonStore {
 
 /**
  * The link between this device and the family kept on Google Drive:
- * {url, key, role: null | "view" | "edit", epoch, version, lastSyncAt, lastError, viewKey, editKey}.
+ * {url, key, role: null | "view" | "edit", epoch, version, server, kindsLevel, photosFull,
+ * lastSyncAt, lastError, viewKey, editKey}. `server` is the version of the server's Code.gs (0
+ * until it answers). `kindsLevel` is which kinds of records this device read at its last sync
+ * (KINDS_LEVEL in sync.js; 0 for a device that synced with version 1.3 or older, which passed
+ * over events and photos). `photosFull`: the server had no room left for the last photos sent.
  */
 export class SyncStore extends JsonStore {
   constructor(storage, key) {
@@ -94,6 +98,9 @@ export class SyncStore extends JsonStore {
       role: null,
       epoch: null,
       version: 0,
+      server: 0,
+      kindsLevel: 0,
+      photosFull: false,
       lastSyncAt: 0,
       lastError: null,
       viewKey: null,

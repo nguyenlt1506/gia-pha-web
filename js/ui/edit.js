@@ -10,6 +10,7 @@ import { surname, cleanName, capitalizeWords } from "../text.js";
 import { Generations } from "../family.js";
 import { newMember } from "../model.js";
 import { parentLink } from "../db.js";
+import { pictureToJpeg, photoUrl } from "../photos.js";
 
 const RELATIONS = ["NONE", "CHILD_OF", "SPOUSE_OF", "FATHER_OF", "MOTHER_OF"];
 
@@ -55,6 +56,8 @@ function makeForm(f) {
     occupation: o.occupation || "",
     phone: o.phone || "",
     notes: o.notes || "",
+    // Left out (undefined) until a photo is chosen (base64 JPEG) or taken away (null).
+    photo: o.photo,
   };
 }
 
@@ -358,8 +361,53 @@ export function EditScreen(ctx, params) {
   });
   const saveButton = button("Lưu", save, { full: true, cls: "save-button" });
 
+  // ---- photo ----
+  const photoInput = h("input", { type: "file", accept: "image/*", class: "hidden-input", tabindex: "-1", "aria-hidden": "true" });
+  const photoBox = h("div", { class: "photo-field" });
+  let photoBusy = false;
+  let photoKey = null;
+  photoInput.addEventListener("change", function () {
+    const file = photoInput.files && photoInput.files[0];
+    photoInput.value = "";
+    if (!file) return;
+    photoBusy = true;
+    refresh();
+    pictureToJpeg(file).then(function (jpeg) {
+      photoBusy = false;
+      change({ photo: jpeg });
+    }, function (e) {
+      photoBusy = false;
+      refresh();
+      ctx.snackbar(e && e.message ? e.message : "Không đọc được ảnh này.");
+    });
+  });
+
+  /** The photo the form shows: chosen now, taken away, or the person's own. */
+  function shownPhoto() {
+    if (form.photo === null) return null;
+    if (typeof form.photo === "string") return photoUrl(form.photo);
+    return original ? ctx.photoOf(original) : null;
+  }
+
+  function renderPhoto() {
+    const url = shownPhoto();
+    const key = [url, form.gender, form.isDeceased, form.fullName.trim().charAt(0), photoBusy].join("|");
+    if (key === photoKey) return;
+    photoKey = key;
+    clear(photoBox);
+    photoBox.appendChild(avatar({ fullName: form.fullName || "?", gender: form.gender, isDeceased: form.isDeceased }, 72, url));
+    photoBox.appendChild(h("div", { class: "photo-texts" },
+      h("div", { class: "photo-actions" },
+        button(photoBusy ? "Đang thu nhỏ ảnh…" : url ? "Đổi ảnh" : "Chọn ảnh", function () { photoInput.click(); },
+          { kind: "tonal", icon: "camera", disabled: photoBusy }),
+        url && !photoBusy ? button("Bỏ ảnh", function () { change({ photo: null }); }, { kind: "text" }) : null),
+      h("div", { class: "hint" }, "Ảnh được cắt vuông và thu nhỏ. Ảnh dọc lấy phần trên, nơi thường có khuôn mặt.")));
+  }
+
   const formEl = h("div", { class: "form content" },
     sectionTitle("Thông tin chính"),
+    photoBox,
+    photoInput,
     fullName.el,
     otherName.el,
     h("div", { class: "form-label" }, "Giới tính"),
@@ -520,6 +568,7 @@ export function EditScreen(ctx, params) {
 
   function refresh() {
     const errors = showErrors ? validate(form) : NO_ERRORS;
+    renderPhoto();
     fullName.setError(errors.name);
     generation.el.querySelector(".field").classList.toggle("error", !!errors.generation);
     generationHint.className = "hint" + (errors.generation ? " error" : "");
@@ -592,6 +641,7 @@ export function EditScreen(ctx, params) {
     let id;
     try {
       id = ctx.saveMember(toMember(form), form.spouseIds, link);
+      if (form.photo !== undefined) ctx.setPhoto(id, form.photo);
     } catch (e) {
       saving = false;
       refresh();

@@ -63,7 +63,7 @@ export function SettingsScreen(ctx) {
       : "Tên dòng họ do người quản lý gia phả đặt.";
 
     // The cards are drawn again only when something they show has changed.
-    const key = JSON.stringify([sync, running, busy, canEdit, ctx.familyName()]);
+    const key = JSON.stringify([sync, running, busy, canEdit, ctx.familyName(), ctx.waitingForServer()]);
     if (key === shownKey && data === shownData) return;
     shownKey = key;
     shownData = data;
@@ -135,6 +135,14 @@ export function SettingsScreen(ctx) {
     items.push(statusRow("Đồng bộ lần cuối", running ? "Đang đồng bộ…" : timeText(state.lastSyncAt)));
     if (running) items.push(h("div", { style: "padding:4px 16px" }, linearProgress()));
     if (state.lastError) items.push(h("p", { class: "note error" }, state.lastError));
+    if (ctx.waitingForServer() > 0) {
+      items.push(h("p", { class: "note error" },
+        "Sự kiện và ảnh chưa gửi lên Google Drive được: máy chủ cần bản Code.gs mới (xem hướng dẫn máy chủ, Phần 8)."));
+    }
+    if (ctx.photosFull()) {
+      items.push(h("p", { class: "note error" },
+        "Chỗ chứa ảnh của gia phả trên Google Drive đã đầy (khoảng 300 ảnh): ảnh mới chỉ lưu trên máy này."));
+    }
     // Like the access code of the Mía app: the key stays on this device, shown only in part.
     items.push(h("div", { class: "saved-key" }, icon("check"),
       h("span", { class: "note", style: "padding:0" }, "Đã lưu khóa trên máy này (…" + String(state.key).slice(-4) + ").")));
@@ -238,7 +246,7 @@ export function SettingsScreen(ctx) {
 
   function exportBackup() {
     const data = ctx.family();
-    const json = encode(data.members, data.marriages, ctx.familyName(), Date.now());
+    const json = encode(data.members, data.marriages, ctx.familyName(), Date.now(), ctx.events(), ctx.photosForBackup());
     const name = backupFileName();
     const count = data.size;
     const done = function () { ctx.snackbar("Đã sao lưu " + count + " người ra tệp."); };
@@ -414,7 +422,8 @@ export function SettingsScreen(ctx) {
   function confirmClear() {
     dialog({
       title: "Xóa toàn bộ dữ liệu?",
-      text: "Toàn bộ " + ctx.family().size + " người sẽ bị xóa khỏi máy này. Không thể hoàn tác nếu chưa sao lưu.",
+      text: "Toàn bộ " + ctx.family().size + " người" + (ctx.events().length ? " và " + ctx.events().length + " sự kiện" : "") +
+        " sẽ bị xóa khỏi máy này. Không thể hoàn tác nếu chưa sao lưu.",
       actions: [
         { label: "Hủy" },
         { label: "Xóa hết", danger: true, bold: true, onClick: function () { ctx.clearAll(); } },
@@ -454,8 +463,11 @@ function keyRow(label, key) {
 function describe(b) {
   const women = b.members.filter(function (m) { return m.gender === "FEMALE"; }).length;
   const couples = b.marriages.length ? ", " + b.marriages.length + " cặp vợ chồng" : "";
+  const events = (b.events && b.events.length ? ", " + b.events.length + " sự kiện" : "") +
+    (b.photos && b.photos.length ? ", " + b.photos.length + " ảnh" : "");
   const family = b.familyName && b.familyName.trim() ? " – " + b.familyName : "";
-  return "Dữ liệu có " + b.members.length + " người (" + (b.members.length - women) + " nam, " + women + " nữ)" + couples + family + ".";
+  return "Dữ liệu có " + b.members.length + " người (" + (b.members.length - women) + " nam, " + women + " nữ)" + couples +
+    events + family + ".";
 }
 
 function timeText(millis) {

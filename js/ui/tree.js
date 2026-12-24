@@ -7,6 +7,11 @@ import { pickMember } from "./picker.js";
 import { buildTree, countBelow, treeNodeText, TreeFilter, treeFilterOf } from "../family.js";
 
 const METRICS = { nodeWidth: 176, nodeHeight: 92, horizontalGap: 16, verticalGap: 48 };
+/** Once someone in the family has a photo, every box is wider, so names keep their room. */
+const PHOTO_METRICS = { nodeWidth: 212, nodeHeight: 92, horizontalGap: 16, verticalGap: 48 };
+/** The round photo at the left of a box, and the room it takes from the texts. */
+const PHOTO_SIDE = 40;
+const PHOTO_SPACE = PHOTO_SIDE + 8;
 const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 2.5;
 const MARGIN = 24;
@@ -36,6 +41,9 @@ export function TreeScreen(ctx) {
   let viewW = 0;
   let viewH = 0;
   let texts = new Map();
+  let metrics = METRICS;
+  /** Photos ready to paint, by person uid: {url, img, ready}. */
+  const images = new Map();
   let colors = null;
   let frame = 0;
 
@@ -124,7 +132,10 @@ export function TreeScreen(ctx) {
       s.hideDaughtersChildren && hiddenByNoDaughtersChildren > 0);
     // Hiding or showing people redraws the whole tree, so the view starts again at the root.
     if (filter !== shownFilter) needsHome = true;
-    const changed = family !== data || nextRoot !== rootId || filter !== shownFilter;
+    const nextMetrics = ctx.hasPhotos() ? PHOTO_METRICS : METRICS;
+    if (nextMetrics !== metrics) needsHome = true;
+    const changed = family !== data || nextRoot !== rootId || filter !== shownFilter || nextMetrics !== metrics;
+    metrics = nextMetrics;
     data = family;
     rootId = nextRoot;
     shownFilter = filter;
@@ -159,7 +170,7 @@ export function TreeScreen(ctx) {
   }
 
   function relayout() {
-    layout = buildTree(data, rootId, collapsed, METRICS, shownFilter);
+    layout = buildTree(data, rootId, collapsed, metrics, shownFilter);
     texts = new Map();
   }
 
@@ -180,7 +191,7 @@ export function TreeScreen(ctx) {
 
   function homePan() {
     if (!layout) return { x: 0, y: MARGIN };
-    return { x: viewW / 2 - (layout.root.x + METRICS.nodeWidth / 2), y: MARGIN };
+    return { x: viewW / 2 - (layout.root.x + metrics.nodeWidth / 2), y: MARGIN };
   }
 
   function zoomBy(factor, center) {
@@ -207,7 +218,7 @@ export function TreeScreen(ctx) {
     if (next.has(id)) next.delete(id);
     else next.add(id);
     // Keep the pressed box where it is on screen after the re-layout.
-    const after = buildTree(data, rootId, next, METRICS, shownFilter);
+    const after = buildTree(data, rootId, next, metrics, shownFilter);
     const moved = after ? after.find(id) : null;
     if (moved) pan = { x: pan.x + (node.x - moved.x) * zoom, y: pan.y + (node.y - moved.y) * zoom };
     collapsed = next;
@@ -275,7 +286,8 @@ export function TreeScreen(ctx) {
     let t = texts.get(node.member.id);
     if (t) return t;
     const m = node.member;
-    const max = METRICS.nodeWidth - 2 * PAD;
+    const photo = ctx.photoOf(m);
+    const max = metrics.nodeWidth - 2 * PAD - (photo ? PHOTO_SPACE : 0);
     g.font = NAME_FONT;
     const name = fit(g, m.fullName, max);
     g.font = SMALL_FONT;
@@ -290,9 +302,37 @@ export function TreeScreen(ctx) {
       badge = "+" + node.hiddenCount + " người";
       badgeWidth = g.measureText(badge).width;
     }
-    t = { name: name, info: info, status: status, spouse: spouse, badge: badge, badgeWidth: badgeWidth };
+    t = { name: name, info: info, status: status, spouse: spouse, badge: badge, badgeWidth: badgeWidth, photo: photo };
     texts.set(m.id, t);
     return t;
+  }
+
+  /** The photo in a circle; a plain circle until the picture is decoded, then the tree is painted again. */
+  function paintPhoto(g, member, url, x, y) {
+    let entry = images.get(member.uid);
+    if (!entry || entry.url !== url) {
+      const img = new Image();
+      entry = { url: url, img: img, ready: false };
+      images.set(member.uid, entry);
+      img.onload = function () {
+        entry.ready = true;
+        redraw();
+      };
+      img.src = url;
+    }
+    const r = PHOTO_SIDE / 2;
+    g.save();
+    g.beginPath();
+    g.arc(x + r, y + r, r, 0, 2 * Math.PI);
+    g.closePath();
+    if (entry.ready) {
+      g.clip();
+      g.drawImage(entry.img, x, y, PHOTO_SIDE, PHOTO_SIDE);
+    } else {
+      g.fillStyle = colors.line;
+      g.fill();
+    }
+    g.restore();
   }
 
   function roundRect(g, x, y, w, hgt, r) {
@@ -328,8 +368,8 @@ export function TreeScreen(ctx) {
     g.translate(pan.x, pan.y);
     g.scale(zoom, zoom);
 
-    const w = METRICS.nodeWidth;
-    const hgt = METRICS.nodeHeight;
+    const w = metrics.nodeWidth;
+    const hgt = metrics.nodeHeight;
     const left = -pan.x / zoom;
     const top = -pan.y / zoom;
     const right = left + viewW / zoom;
@@ -360,26 +400,31 @@ export function TreeScreen(ctx) {
       g.stroke();
 
       const t = textsOf(g, node);
+      let x = node.x + PAD;
+      if (t.photo) {
+        paintPhoto(g, m, t.photo, x, node.y + (hgt - PHOTO_SIDE) / 2);
+        x += PHOTO_SPACE;
+      }
       let y = node.y + PAD;
       g.font = NAME_FONT;
       g.fillStyle = colors.text;
-      g.fillText(t.name, node.x + PAD, y + 1);
+      g.fillText(t.name, x, y + 1);
       y += 20;
       g.font = SMALL_FONT;
       g.fillStyle = colors.subText;
       if (t.info) {
-        g.fillText(t.info, node.x + PAD, y + 1);
+        g.fillText(t.info, x, y + 1);
         y += 16;
       }
       // Alive or not, said in words with a dot in front: green alive, grey deceased.
       g.beginPath();
-      g.arc(node.x + PAD + 4, y + 8, 3.5, 0, 2 * Math.PI);
+      g.arc(x + 4, y + 8, 3.5, 0, 2 * Math.PI);
       g.fillStyle = m.isDeceased ? colors.deceasedMark : colors.alive;
       g.fill();
       g.fillStyle = colors.subText;
-      g.fillText(t.status, node.x + PAD + STATUS_INDENT, y + 1);
+      g.fillText(t.status, x + STATUS_INDENT, y + 1);
       y += 16;
-      if (t.spouse) g.fillText(t.spouse, node.x + PAD, y + 1);
+      if (t.spouse) g.fillText(t.spouse, x, y + 1);
 
       if (t.badge) {
         const bw = t.badgeWidth + 16;

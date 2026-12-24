@@ -2,15 +2,28 @@
 // way as the Android app (SyncEngine.kt, SyncRecords.kt, SyncTransport.kt, Invite.kt).
 //
 // Changes made here wait in the outbox; a sync sends them, then applies whatever other devices
-// sent since this device's last version. Each person, couple and the family name is a separate
-// record, and for each record the latest change wins.
+// sent since this device's last version. Each person, couple, event, photo and the family name
+// is a separate record, and for each record the latest change wins. Events and photos go up
+// only to a server that knows them (version 3 on): until its Code.gs is updated they wait in
+// the outbox.
 
 import { dateToJson, dateFromJson } from "./backup.js";
-import { newMember, newMarriage, now as clockNow, MEMBER, MARRIAGE, META, FAMILY_UID } from "./model.js";
+import { newMember, newMarriage, newEvent, now as clockNow, MEMBER, MARRIAGE, META, EVENT, PHOTO, EVENTS_SERVER_VERSION, FAMILY_UID } from "./model.js";
+import { PhotoStore } from "./photos.js";
 import { isConnected } from "./settings.js";
 
 const APP = "giapha-sync";
 const MAX_ROUNDS = 5;
+/** Photos sent in one request at most (in base64 characters); the rest go in the next round. */
+const PHOTO_CHARS_PER_ROUND = 1500000;
+/** Kinds that servers before version 3 drop. */
+const NEW_KINDS = [EVENT, PHOTO];
+/**
+ * Kinds of records this version reads: 1 people, couples and the family name; 2 also events and
+ * photos (1.4). A device last synced by an older version passed over the records it did not
+ * know, so it reads everything once more (SyncState.kindsLevel).
+ */
+export const KINDS_LEVEL = 2;
 const TEMPORARY = ["network", "busy", "server_error", "http"];
 
 /** A sync problem, with a message for the user. */
@@ -155,6 +168,17 @@ function marriageRecord(m, uidOf) {
   return record(m.uid, MARRIAGE, m.updatedAt, { partner1Uid: a, partner2Uid: b });
 }
 
+function eventRecord(e) {
+  return record(e.uid, EVENT, e.updatedAt, {
+    title: e.title,
+    date: dateToJson(e.date),
+    time: e.time,
+    yearly: !!e.yearly,
+    details: e.details,
+    createdAt: e.createdAt,
+  });
+}
+
 function familyNameRecord(name, updatedAt) {
   return record(FAMILY_UID, META, updatedAt, { familyName: name });
 }
@@ -202,6 +226,34 @@ function memberFrom(uid, updatedAt, d) {
   });
 }
 
+function eventFrom(uid, updatedAt, d) {
+  const time = str(d, "time");
+  return newEvent({
+    uid: uid,
+    title: str(d, "title") || "(Chưa có tiêu đề)",
+    date: dateFromJson(d.date),
+    time: /^\d{2}:\d{2}$/.test(time) ? time : "",
+    yearly: d.yearly === true,
+    details: str(d, "details"),
+    createdAt: num(d, "createdAt", updatedAt),
+    updatedAt: updatedAt,
+  });
+}
+
+/** Events and photos can go up: the server said it knows them. */
+export function serverTakesNewKinds(state) {
+  return (state.server || 0) >= EVENTS_SERVER_VERSION;
+}
+
+/**
+ * Changes to events and photos waiting here only because the server is older than version 3
+ * (it has answered at least once), so that the app can say its Code.gs needs updating.
+ */
+export function waitingForServer(state, db) {
+  if (state.role !== "edit" || !state.lastSyncAt || serverTakesNewKinds(state)) return 0;
+  return db.outboxEntries().filter(function (e) { return NEW_KINDS.indexOf(e.kind) >= 0; }).length;
+}
+
 // ------------------------------------------------------------------------------------------
 // Engine
 // ------------------------------------------------------------------------------------------
@@ -209,13 +261,14 @@ function memberFrom(uid, updatedAt, d) {
 export class SyncEngine {
   /**
    * db: FamilyDb, store: SyncStore, settings: SettingsStore,
-   * post(url, request): the transport (httpPost unless testing).
+   * post(url, request): the transport (httpPost unless testing), photos: PhotoStore.
    */
-  constructor(db, store, settings, post) {
+  constructor(db, store, settings, post, photos) {
     this.db = db;
     this.store = store;
     this.settings = settings;
     this.post = post || httpPost;
+    this.photos = photos || new PhotoStore("memory", null);
     this.lock = Promise.resolve();
     this.running = false;
     this.listeners = [];
@@ -242,7 +295,7 @@ export class SyncEngine {
     return run;
   }
 
-  /** Asks the server what it holds and what `key` allows: {role, members, familyName, epoch, version}. */
+  /** Asks the server what it holds and what `key` allows: {role, members, familyName, epoch, version, server}. */
   async probe(url, key) {
     const r = await this.call(url, { action: "info", key: key });
     return {
@@ -251,6 +304,7 @@ export class SyncEngine {
       familyName: str(r, "familyName"),
       epoch: str(r, "epoch"),
       version: num(r, "version", 0),
+      server: num(r, "server", 0),
     };
   }
 
@@ -263,6 +317,7 @@ export class SyncEngine {
     url = String(url).trim();
     key = String(key).trim();
     return this.exclusive(() => this.busy(async () => {
+      await this.photos.ready;
       if (upload) {
         const info = await this.probe(url, key);
         if (info.role !== "edit") throw new SyncError("Khóa xem chỉ để xem, không đưa dữ liệu lên được.", "read_only");
@@ -270,7 +325,9 @@ export class SyncEngine {
           db.clearOutbox();
           this.queueEverything(db);
         });
-        this.store.update(Object.assign({}, this.store.defaults, { url: url, key: key, role: "edit", epoch: info.epoch, version: info.version }));
+        this.store.update(Object.assign({}, this.store.defaults, {
+          url: url, key: key, role: "edit", epoch: info.epoch, version: info.version, server: info.server,
+        }));
         return this.rounds();
       }
       const r = await this.call(url, syncRequest(key, null, 0, []));
@@ -301,8 +358,10 @@ export class SyncEngine {
         if (deleteData) {
           db.deleteAllMarriages();
           db.deleteAllMembers();
+          db.deleteAllEvents();
         }
       });
+      if (deleteData) this.photos.clear();
       if (deleteData) this.settings.setFamilyName("", clockNow());
       this.store.clear();
     });
@@ -321,6 +380,8 @@ export class SyncEngine {
   }
 
   async rounds() {
+    // Photos are read from the browser's storage first; sending before would lose them.
+    await this.photos.ready;
     let sent = 0;
     let received = 0;
     // More than one round when changes were made while sending, or after a reset.
@@ -338,10 +399,13 @@ export class SyncEngine {
     const s = this.store.state;
     const canSend = s.role === "edit";
     const outgoing = canSend ? this.readOutbox() : { entries: [], changes: [] };
+    // Everything from the start, once, after an update from a version that passed over events
+    // and photos; the server merges as usual (only a different epoch makes it a reset).
+    const since = (s.kindsLevel || 0) < KINDS_LEVEL ? 0 : s.version;
 
     let r;
     try {
-      r = await this.call(s.url, syncRequest(s.key, s.epoch, s.version, outgoing.changes));
+      r = await this.call(s.url, syncRequest(s.key, s.epoch, since, outgoing.changes));
     } catch (e) {
       if (!(e instanceof SyncError) || e.code !== "read_only") throw e;
       // The key turned out to be a view key: from now on this device only reads.
@@ -357,7 +421,7 @@ export class SyncEngine {
       // again from it, and changes made against the old data are dropped. If it is simply
       // empty (its file was deleted), the family here is not thrown away: the edit key puts it
       // back, a view key waits for the manager to do so.
-      if (records.length === 0 && this.db.allMembers().length > 0) {
+      if (records.length === 0 && (this.db.allMembers().length > 0 || this.db.allEvents().length > 0 || this.photos.size > 0)) {
         if (role !== "edit") {
           throw new SyncError(
             "Gia phả trên Google Drive đang trống. Dữ liệu trên máy này vẫn giữ nguyên; hãy báo người quản lý.",
@@ -368,7 +432,7 @@ export class SyncEngine {
           db.clearOutbox();
           this.queueEverything(db);
         });
-        this.store.update({ role: role, epoch: str(r, "epoch"), version: num(r, "version", 0) });
+        this.store.update({ role: role, epoch: str(r, "epoch"), version: num(r, "version", 0), server: num(r, "server", 0) });
         return { sent: 0, received: 0, again: true };
       }
       const got = this.db.transaction((db) => this.replaceWith(db, r));
@@ -383,12 +447,21 @@ export class SyncEngine {
       return n;
     });
     this.remember(r);
-    // Changes made while this round was on its way, or duplicates removed just now.
-    const again = role === "edit" && this.db.outboxSize() > 0;
+    if (outgoing.photos > 0) this.store.update({ photosFull: r.photosFull === true });
+    // Changes made while this round was on its way, duplicates removed just now, photos left
+    // for the next round, or events and photos held back until the server said it takes
+    // them; never what a server cannot take.
+    const again = role === "edit" && this.sendable() > 0;
     return { sent: outgoing.entries.length, received: received, again: again };
   }
 
-  /** Keeps the server's position (and, for the edit key, the keys to pass on). */
+  /** Outbox entries the server can take now. */
+  sendable() {
+    if (serverTakesNewKinds(this.store.state)) return this.db.outboxSize();
+    return this.db.outboxEntries().filter(function (e) { return NEW_KINDS.indexOf(e.kind) < 0; }).length;
+  }
+
+  /** Keeps the server's position and version (and, for the edit key, the keys to pass on). */
   remember(r) {
     const role = roleOf(r);
     const edit = role === "edit";
@@ -397,22 +470,32 @@ export class SyncEngine {
       role: role,
       epoch: str(r, "epoch"),
       version: num(r, "version", 0),
+      server: num(r, "server", 0),
+      kindsLevel: KINDS_LEVEL,
       viewKey: edit ? str(r, "viewKey") || s.viewKey : null,
       editKey: edit ? str(r, "editKey") || s.editKey : null,
     });
   }
 
-  /** The records waiting to go up, read in one go so that they agree with each other. */
+  /**
+   * The records waiting to go up, read in one go so that they agree with each other, and how
+   * many photos are among them.
+   */
   readOutbox() {
     const entries = this.db.outboxEntries();
-    if (entries.length === 0) return { entries: entries, changes: [] };
+    if (entries.length === 0) return { entries: entries, changes: [], photos: 0 };
     const uidOf = new Map();
     for (const m of this.db.allMembers()) uidOf.set(m.id, m.uid);
+    const current = serverTakesNewKinds(this.store.state);
     const used = [];
     const changes = [];
     const gone = [];
+    let photos = 0;
+    let photoChars = 0;
     for (const e of entries) {
       let rec = null;
+      // An older server would drop them: they wait for its update.
+      if (NEW_KINDS.indexOf(e.kind) >= 0 && !current) continue;
       if (e.deleted) {
         rec = deletionRecord(e.uid, e.kind, e.stamp);
       } else if (e.kind === MEMBER) {
@@ -423,16 +506,28 @@ export class SyncEngine {
         rec = m ? marriageRecord(m, uidOf) : null;
       } else if (e.kind === META) {
         rec = familyNameRecord(this.settings.familyName, this.settings.value.familyNameAt || 0);
+      } else if (e.kind === EVENT) {
+        const ev = this.db.event(e.uid);
+        rec = ev ? eventRecord(ev) : null;
+      } else if (e.kind === PHOTO) {
+        const p = this.photos.get(e.uid);
+        if (p) {
+          // A request stays small enough for Google: the other photos follow in the next round.
+          if (photoChars > 0 && photoChars + p.jpeg.length > PHOTO_CHARS_PER_ROUND) continue;
+          photoChars += p.jpeg.length;
+          rec = record(p.uid, PHOTO, p.updatedAt, { memberUid: p.memberUid, jpeg: p.jpeg });
+        }
       }
       if (rec == null) {
         gone.push(e.uid); // gone in the meantime: nothing left to send
       } else {
         changes.push(rec);
         used.push(e);
+        if (e.kind === PHOTO && !e.deleted) photos++;
       }
     }
     if (gone.length) this.db.transaction(function (db) { for (const uid of gone) db.forget(uid); });
-    return { entries: used, changes: changes };
+    return { entries: used, changes: changes, photos: photos };
   }
 
   /** Puts everything on this device in the outbox (first upload, or refilling an emptied server). */
@@ -440,6 +535,8 @@ export class SyncEngine {
     const stamp = clockNow();
     db.queueAllMembers(false, stamp);
     db.queueAllMarriages(false, stamp);
+    db.queueAllEvents(false, stamp);
+    for (const p of this.photos.all()) db.queue(p.uid, PHOTO, false, stamp);
     if (this.settings.familyName.trim() !== "") db.queue(FAMILY_UID, META, false, stamp);
   }
 
@@ -447,6 +544,8 @@ export class SyncEngine {
   replaceWith(db, r) {
     db.deleteAllMarriages();
     db.deleteAllMembers();
+    db.deleteAllEvents();
+    this.photos.clear();
     db.clearOutbox();
     const records = Array.isArray(r.records) ? r.records : [];
     const received = this.apply(db, records, "view");
@@ -465,11 +564,15 @@ export class SyncEngine {
     if (role === "edit") for (const e of db.outboxEntries()) waiting.set(e.uid, e);
     const people = [];
     const couples = [];
+    const events = [];
+    const photos = [];
     let meta = null;
     for (const r of records) {
       if (!r || typeof r !== "object" || str(r, "uid") === "") continue;
       if (r.kind === MEMBER) people.push(r);
       else if (r.kind === MARRIAGE) couples.push(r);
+      else if (r.kind === EVENT) events.push(r);
+      else if (r.kind === PHOTO) photos.push(r);
       else if (r.kind === META) meta = r;
     }
 
@@ -535,6 +638,48 @@ export class SyncEngine {
       }
       if (!local) db.insertMarriage(newMarriage(a, b, { uid: uid, updatedAt: updatedAt }));
       else db.updateMarriage(local.id, a, b, updatedAt);
+      changed++;
+    }
+
+    for (const r of events) {
+      const uid = str(r, "uid");
+      const updatedAt = num(r, "updatedAt", 0);
+      const local = db.event(uid);
+      if (newerHere(waiting.get(uid), local ? local.updatedAt : null, updatedAt)) continue;
+      if (r.deleted === true) {
+        db.forget(uid);
+        if (local) {
+          db.deleteEvent(uid);
+          changed++;
+        }
+        continue;
+      }
+      const data = r.data && typeof r.data === "object" ? r.data : null;
+      if (!data) continue;
+      db.forget(uid);
+      db.putEvent(eventFrom(uid, updatedAt, data));
+      changed++;
+    }
+
+    for (const r of photos) {
+      const uid = str(r, "uid");
+      const updatedAt = num(r, "updatedAt", 0);
+      const local = this.photos.get(uid);
+      if (newerHere(waiting.get(uid), local ? local.updatedAt : null, updatedAt)) continue;
+      if (r.deleted === true) {
+        db.forget(uid);
+        if (local) {
+          this.photos.remove(uid);
+          changed++;
+        }
+        continue;
+      }
+      const data = r.data && typeof r.data === "object" ? r.data : null;
+      const jpeg = str(data, "jpeg");
+      const memberUid = str(data, "memberUid");
+      if (!jpeg || !memberUid) continue;
+      db.forget(uid);
+      this.photos.put({ uid: uid, memberUid: memberUid, jpeg: jpeg, updatedAt: updatedAt });
       changed++;
     }
 
