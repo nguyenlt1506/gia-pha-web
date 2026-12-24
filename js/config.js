@@ -13,4 +13,4 @@ export const WEB_URL = "https://nguyenlt1506.github.io/gia-pha-web/";
 export const VERSION_NAME = "1.2";
 
 /** Set by webapp-tools/stamp-version.mjs when publishing. */
-export const BUILD = "87eb15bb7163";
+export const BUILD = "b949fa536742";

@@ -3,6 +3,9 @@
 // app). Book 1 keeps the storage keys the app had before there were several: nothing moves
 // for people who already use it.
 
+import { SettingsStore } from "./settings.js";
+import { now as clockNow } from "./model.js";
+
 const REGISTRY_KEY = "giapha.books";
 
 /** Where a book keeps its people, its settings and its Google Drive link. */
@@ -25,6 +28,20 @@ function readJson(storage, key) {
   } catch (e) {
     return null;
   }
+}
+
+/**
+ * Adds an empty book to `books`; it becomes the current one. It keeps the giỗ reminder choices
+ * of the book in use, and gets `familyName` (typed when adding it; may be empty).
+ */
+export function addBook(books, storage, familyName) {
+  const from = new SettingsStore(storage, keysOf(books.current).settings).value;
+  const id = books.add();
+  const settings = new SettingsStore(storage, keysOf(id).settings);
+  settings.update({ gioReminders: from.gioReminders, gioDaysBefore: from.gioDaysBefore });
+  const name = String(familyName || "").trim();
+  if (name) settings.setFamilyName(name, clockNow());
+  return id;
 }
 
 export class Books {

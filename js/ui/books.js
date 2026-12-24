@@ -1,6 +1,6 @@
 // Choosing among the family books on this device, adding one, deleting one (BooksUi.kt).
 
-import { h, dialog, icon } from "./dom.js";
+import { h, dialog, icon, textField } from "./dom.js";
 import { bookTitle } from "../books.js";
 
 function describe(b) {
@@ -39,17 +39,33 @@ export function showBooks(ctx) {
   });
 }
 
+/** Asks for the new book's family name (may be left empty), then adds it. */
 export function confirmAddBook(ctx) {
-  dialog({
+  const nameField = textField({
+    label: "Tên dòng họ / chi họ",
+    placeholder: "Ví dụ: họ Trần (bên ngoại)",
+    autocapitalize: "sentences",
+    enterKeyHint: "done",
+    hint: "Có thể để trống và đặt sau ở Cài đặt.",
+    onEnter: function () {
+      d.close();
+      add();
+    },
+  });
+  function add() { ctx.addBook(nameField.input.value); }
+  const d = dialog({
     title: "Thêm gia phả khác?",
-    text: "Gia phả mới bắt đầu trống và tách riêng với gia phả đang có, ví dụ để lập gia phả họ ngoại. " +
-      "Bạn tự nhập, nhập từ tệp, hoặc mở gia phả trên Google Drive bằng khóa của gia phả đó.\n\n" +
-      "Muốn đổi qua lại, bấm tên gia phả ở đầu trang Thành viên.",
+    content: h("div", { class: "dialog-text" },
+      h("p", null, "Gia phả mới bắt đầu trống và tách riêng với gia phả đang có, ví dụ để lập gia phả họ ngoại. " +
+        "Bạn tự nhập, nhập từ tệp, hoặc mở gia phả trên Google Drive bằng khóa của gia phả đó."),
+      h("div", { class: "book-name-field" }, nameField.el),
+      h("p", { class: "book-note" }, "Muốn đổi qua lại, bấm tên gia phả ở đầu trang Thành viên.")),
     actions: [
       { label: "Hủy" },
-      { label: "Thêm", bold: true, onClick: function () { ctx.addBook(); } },
+      { label: "Thêm", bold: true, onClick: add },
     ],
   });
+  setTimeout(function () { nameField.input.focus(); }, 0);
 }
 
 /** Deletes the book in use from this device, after asking. */

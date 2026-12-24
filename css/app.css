@@ -2142,3 +2142,6 @@ body.no-tabs #snackbars {
   background: var(--secondary-container);
   color: var(--on-secondary-container);
 }
+
+/* The family name asked for when adding a book. */
+.book-name-field { margin: 16px 0 4px; }

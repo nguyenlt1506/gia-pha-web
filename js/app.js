@@ -4,7 +4,7 @@
 import { FamilyDb, FamilyRepository, MemoryStorage } from "./db.js";
 import { SettingsStore, SyncStore, isConnected, canEdit } from "./settings.js";
 import { SyncEngine, Invite } from "./sync.js";
-import { Books, keysOf, bookTitle } from "./books.js";
+import { Books, keysOf, bookTitle, addBook } from "./books.js";
 import { sampleFamily, SAMPLE_FAMILY_NAME } from "./sample.js";
 import { now as clockNow } from "./model.js";
 import { SYNC_URL } from "./config.js";
@@ -66,14 +66,6 @@ function parse(path) {
   const name = parts[0] || "members";
   if (parts[1] != null) params.id = parts[1];
   return { name: name, params: params };
-}
-
-/** Adds an empty book, with the giỗ reminder choices of the one in use; it becomes current. */
-function addBook(books, storage) {
-  const from = new SettingsStore(storage, keysOf(books.current).settings).value;
-  const id = books.add();
-  new SettingsStore(storage, keysOf(id).settings).update({ gioReminders: from.gioReminders, gioDaysBefore: from.gioDaysBefore });
-  return id;
 }
 
 /**
@@ -190,8 +182,9 @@ function start() {
     switchBook: function (id) {
       if (id !== books.current && books.select(id)) reopen();
     },
-    addBook: function () {
-      addBook(books, storage);
+    /** A new, empty book named `familyName` (may be empty); the app reopens on it. */
+    addBook: function (familyName) {
+      addBook(books, storage, familyName);
       reopen();
     },
     /** Deletes the book in use from this device (not from Google Drive) and opens another. */
