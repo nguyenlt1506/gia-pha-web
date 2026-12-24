@@ -6,6 +6,8 @@
 // burialPlace, occupation, phone, notes, createdAt, updatedAt}; a marriage is
 // {id, uid, partner1Id, partner2Id, updatedAt}.
 
+import { lifeYears, lifeStatus } from "./dates.js";
+
 const BIG = Number.MAX_SAFE_INTEGER;
 
 function orBig(n) {
@@ -383,18 +385,43 @@ function leadsCouple(data, person) {
 // Tree layout
 // ------------------------------------------------------------------------------------------
 
-/** Children drawn under `id`: all of them, or only the sons when daughters are hidden. */
-export function shownChildren(data, id, hideDaughters) {
-  const kids = data.children(id);
-  return hideDaughters ? kids.filter(function (c) { return c.gender !== "FEMALE"; }) : kids;
+/** How much of the daughters' lines the tree draws: the "Ẩn con gái" and "Ẩn cháu ngoại" ticks. */
+export const TreeFilter = Object.freeze({
+  EVERYONE: "everyone",
+  /** Daughters are drawn, their children (cháu ngoại) and those below are not. */
+  NO_DAUGHTERS_CHILDREN: "noDaughtersChildren",
+  /** Sons only: neither the daughters nor their children. */
+  SONS_ONLY: "sonsOnly",
+});
+
+/** The filter the two ticks ask for: hiding the daughters hides their children too. */
+export function treeFilterOf(hideDaughters, hideDaughtersChildren) {
+  if (hideDaughters) return TreeFilter.SONS_ONLY;
+  return hideDaughtersChildren ? TreeFilter.NO_DAUGHTERS_CHILDREN : TreeFilter.EVERYONE;
 }
 
-/** Number of people drawn below `id` at any depth, with daughters hidden or not. */
-export function countBelow(data, id, hideDaughters) {
+/**
+ * Children drawn under `id` with `filter`: all of them, only the sons, or none for a daughter
+ * whose children are hidden. The root of the tree (`isRoot`) always has her children drawn:
+ * they are her own, not anyone's cháu ngoại in this tree.
+ */
+export function shownChildren(data, id, filter, isRoot) {
+  const kids = data.children(id);
+  if (filter === TreeFilter.SONS_ONLY) return kids.filter(function (c) { return c.gender !== "FEMALE"; });
+  if (filter === TreeFilter.NO_DAUGHTERS_CHILDREN && !isRoot) {
+    const m = data.get(id);
+    if (m && m.gender === "FEMALE") return [];
+  }
+  return kids;
+}
+
+/** Number of people drawn below `id` at any depth in a tree rooted at `id`, with `filter`. */
+export function countBelow(data, id, filter) {
   const seen = new Set();
   const stack = [id];
   while (stack.length) {
-    for (const child of shownChildren(data, stack.pop(), hideDaughters)) {
+    const at = stack.pop();
+    for (const child of shownChildren(data, at, filter, at === id)) {
       if (child.id !== id && !seen.has(child.id)) {
         seen.add(child.id);
         stack.push(child.id);
@@ -405,12 +432,26 @@ export function countBelow(data, id, hideDaughters) {
 }
 
 /**
- * Positions of the descendant tree of one person: leaves take consecutive columns and every
- * parent sits centred over its first and last child, so branches never overlap. With
- * `hideDaughters` the tree keeps to the male line. Returns null when the root is unknown.
- * metrics = {nodeWidth, nodeHeight, horizontalGap, verticalGap}.
+ * The lines under the name in a box of the tree, for `m` married to `spouses`:
+ * {info: "Đời 3 · 1920 – 1990", status: "Đã mất · hưởng thọ 71", spouse: "Vợ: Lê Thị Hoa (đã mất)"}.
+ * `info` and `spouse` may be "".
  */
-export function buildTree(data, rootId, collapsed, metrics, hideDaughters) {
+export function treeNodeText(m, spouses, currentYear) {
+  const info = [m.generation != null ? "Đời " + m.generation : "", lifeYears(m)]
+    .filter(function (s) { return s; }).join(" · ");
+  const spouse = spouses.length === 0 ? ""
+    : (m.gender === "FEMALE" ? "Chồng: " : "Vợ: ") +
+      spouses.map(function (s) { return s.isDeceased ? s.fullName + " (đã mất)" : s.fullName; }).join(", ");
+  return { info: info, status: lifeStatus(m, currentYear), spouse: spouse };
+}
+
+/**
+ * Positions of the descendant tree of one person: leaves take consecutive columns and every
+ * parent sits centred over its first and last child, so branches never overlap. `filter`
+ * (TreeFilter) leaves out the daughters' lines, or only their children. Returns null when the
+ * root is unknown. metrics = {nodeWidth, nodeHeight, horizontalGap, verticalGap}.
+ */
+export function buildTree(data, rootId, collapsed, metrics, filter) {
   const rootMember = data.get(rootId);
   if (!rootMember) return null;
   const visited = new Set();
@@ -429,10 +470,12 @@ export function buildTree(data, rootId, collapsed, metrics, hideDaughters) {
       hiddenCount: 0,
     };
     nodes.push(node);
-    const kids = shownChildren(data, member.id, hideDaughters).filter(function (k) { return !visited.has(k.id); });
+    const own = shownChildren(data, member.id, filter, depth === 0);
+    const kids = own.filter(function (k) { return !visited.has(k.id); });
     node.childCount = kids.length;
     if (collapsed.has(member.id)) {
-      node.hiddenCount = countBelow(data, member.id, hideDaughters);
+      // A daughter whose children the filter leaves out has nothing folded away.
+      node.hiddenCount = own.length > 0 ? countBelow(data, member.id, filter) : 0;
     } else {
       // A person reachable twice (cousins who married) is drawn only once.
       for (const kid of kids) if (!visited.has(kid.id)) node.children.push(grow(kid, depth + 1));

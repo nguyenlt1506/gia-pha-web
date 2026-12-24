@@ -4,14 +4,15 @@
 
 import { h, clear, topBar, iconButton, icon, emptyState, checkbox } from "./dom.js";
 import { pickMember } from "./picker.js";
-import { buildTree, countBelow } from "../family.js";
-import { lifeSpan } from "../dates.js";
+import { buildTree, countBelow, treeNodeText, TreeFilter, treeFilterOf } from "../family.js";
 
-const METRICS = { nodeWidth: 176, nodeHeight: 76, horizontalGap: 16, verticalGap: 48 };
+const METRICS = { nodeWidth: 176, nodeHeight: 92, horizontalGap: 16, verticalGap: 48 };
 const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 2.5;
 const MARGIN = 24;
 const PAD = 10;
+/** Room for the dot before "Còn sống" / "Đã mất". */
+const STATUS_INDENT = 12;
 const LONG_PRESS_MS = 500;
 const TOUCH_SLOP = 10;
 const FONT_FAMILY = "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif";
@@ -26,8 +27,7 @@ function clamp(v, lo, hi) {
 export function TreeScreen(ctx) {
   let data = null;
   let rootId = null;
-  let shownHide = null;
-  let hiddenByToggle = 0;
+  let shownFilter = null;
   let collapsed = new Set();
   let layout = null;
   let zoom = 1;
@@ -41,13 +41,14 @@ export function TreeScreen(ctx) {
 
   const rootButton = iconButton("person", "Chọn người làm gốc cây", chooseRoot);
   const bar = topBar({ title: "Cây gia phả" });
-  const toggleBox = checkbox(false);
-  const toggleCount = h("span", { class: "toggle-count" });
-  const toggle = h("button", { type: "button", class: "toggle-row", role: "checkbox" },
-    toggleBox, h("span", null, "Ẩn con gái"), toggleCount);
-  toggle.addEventListener("click", function () {
+  const daughtersTick = filterTick("Ẩn con gái", function () {
     ctx.setHideDaughters(!ctx.settings.value.hideDaughters);
   });
+  const daughtersChildrenTick = filterTick("Ẩn cháu ngoại", function () {
+    ctx.setHideDaughtersChildren(!ctx.settings.value.hideDaughtersChildren);
+  });
+  const hiddenCount = h("span", { class: "toggle-count" });
+  const filters = h("div", { class: "tree-filters" }, daughtersTick.el, daughtersChildrenTick.el, hiddenCount);
 
   const canvas = h("canvas", { class: "tree-canvas" });
   const view = h("div", { class: "tree-view" }, canvas,
@@ -65,6 +66,22 @@ export function TreeScreen(ctx) {
     "Hãy thêm thành viên ở thẻ “Thành viên”. Cây sẽ tự vẽ từ cụ tổ xuống các đời con cháu.");
   const body = h("div", { class: "screen-fixed" });
   const el = h("div", { class: "screen" }, bar, body);
+
+  /** A tick box with its label, above the tree. */
+  function filterTick(label, onClick) {
+    const box = checkbox(false);
+    const el = h("button", { type: "button", class: "tree-filter", role: "checkbox", onClick: onClick },
+      box, h("span", null, label));
+    return {
+      el: el,
+      set: function (shown, on, enabled) {
+        el.style.display = shown ? "" : "none";
+        box.set(on);
+        el.setAttribute("aria-checked", on ? "true" : "false");
+        el.disabled = !enabled;
+      },
+    };
+  }
 
   function smallFab(content, label, onClick) {
     return h("button", { type: "button", class: "small-fab", "aria-label": label, title: label, onClick: onClick }, content);
@@ -95,28 +112,38 @@ export function TreeScreen(ctx) {
       collapsed = new Set();
       needsHome = true;
     }
-    // People the tick box would hide: the daughters below the root, with their own lines.
-    hiddenByToggle = nextRoot == null ? 0 : countBelow(family, nextRoot, false) - countBelow(family, nextRoot, true);
-    const hide = !!ctx.settings.value.hideDaughters && hiddenByToggle > 0;
-    // Hiding or showing daughters redraws the whole tree, so the view starts again at the root.
-    if (hide !== shownHide) needsHome = true;
-    const changed = family !== data || nextRoot !== rootId || hide !== shownHide;
+    // People each tick would hide below the root: the daughters with their lines, or only
+    // the daughters' children (cháu ngoại). A tick only counts while it hides someone, so a
+    // ticked box is never stranded.
+    const all = nextRoot == null ? 0 : countBelow(family, nextRoot, TreeFilter.EVERYONE);
+    const hiddenBySons = nextRoot == null ? 0 : all - countBelow(family, nextRoot, TreeFilter.SONS_ONLY);
+    const hiddenByNoDaughtersChildren = nextRoot == null ? 0
+      : all - countBelow(family, nextRoot, TreeFilter.NO_DAUGHTERS_CHILDREN);
+    const s = ctx.settings.value;
+    const filter = treeFilterOf(s.hideDaughters && hiddenBySons > 0,
+      s.hideDaughtersChildren && hiddenByNoDaughtersChildren > 0);
+    // Hiding or showing people redraws the whole tree, so the view starts again at the root.
+    if (filter !== shownFilter) needsHome = true;
+    const changed = family !== data || nextRoot !== rootId || filter !== shownFilter;
     data = family;
     rootId = nextRoot;
-    shownHide = hide;
+    shownFilter = filter;
 
     const root = family.get(rootId);
     bar.setTitle("Cây gia phả", root ? "Từ: " + root.fullName : null);
     bar.setActions(family.isEmpty ? [] : [rootButton]);
 
-    // Only offered when there is a daughter to hide, so a ticked box is never stranded.
-    const hidden = !!ctx.settings.value.hideDaughters;
-    toggleBox.set(hidden);
-    toggle.setAttribute("aria-checked", hidden ? "true" : "false");
-    toggleCount.textContent = hidden ? "\u00a0\u00a0·\u00a0\u00a0đang ẩn " + hiddenByToggle + " người" : "";
+    // Each tick is offered when it would hide someone. With the daughters hidden, their
+    // children are too: "Ẩn cháu ngoại" shows ticked and cannot be changed.
+    const sonsOnly = filter === TreeFilter.SONS_ONLY;
+    daughtersTick.set(hiddenBySons > 0, !!s.hideDaughters, true);
+    daughtersChildrenTick.set(hiddenByNoDaughtersChildren > 0, sonsOnly || !!s.hideDaughtersChildren, !sonsOnly);
+    const hiddenNow = sonsOnly ? hiddenBySons
+      : filter === TreeFilter.NO_DAUGHTERS_CHILDREN ? hiddenByNoDaughtersChildren : 0;
+    hiddenCount.textContent = hiddenNow > 0 ? "Đang ẩn " + hiddenNow + " người" : "";
 
     const parts = [];
-    if (hiddenByToggle > 0) parts.push(toggle);
+    if (hiddenBySons > 0) parts.push(filters);
     parts.push(rootId == null ? empty : view);
     if (body.childNodes.length !== parts.length || parts.some(function (p, i) { return body.childNodes[i] !== p; })) {
       clear(body);
@@ -132,7 +159,7 @@ export function TreeScreen(ctx) {
   }
 
   function relayout() {
-    layout = buildTree(data, rootId, collapsed, METRICS, shownHide);
+    layout = buildTree(data, rootId, collapsed, METRICS, shownFilter);
     texts = new Map();
   }
 
@@ -180,7 +207,7 @@ export function TreeScreen(ctx) {
     if (next.has(id)) next.delete(id);
     else next.add(id);
     // Keep the pressed box where it is on screen after the re-layout.
-    const after = buildTree(data, rootId, next, METRICS, shownHide);
+    const after = buildTree(data, rootId, next, METRICS, shownFilter);
     const moved = after ? after.find(id) : null;
     if (moved) pan = { x: pan.x + (node.x - moved.x) * zoom, y: pan.y + (node.y - moved.y) * zoom };
     collapsed = next;
@@ -208,6 +235,8 @@ export function TreeScreen(ctx) {
       female: v("--female-container"),
       deceasedMale: v("--deceased-male"),
       deceasedFemale: v("--deceased-female"),
+      alive: v("--alive"),
+      deceasedMark: v("--deceased-mark"),
       maleBorder: v("--male-border"),
       femaleBorder: v("--female-border"),
       primary: v("--primary"),
@@ -250,11 +279,10 @@ export function TreeScreen(ctx) {
     g.font = NAME_FONT;
     const name = fit(g, m.fullName, max);
     g.font = SMALL_FONT;
-    const infoText = [m.generation != null ? "Đời " + m.generation : null, lifeSpan(m) || null]
-      .filter(function (s) { return s; }).join(" · ");
-    const info = infoText ? fit(g, infoText, max) : null;
-    const spouse = node.spouses.length === 0 ? null
-      : fit(g, (m.gender === "FEMALE" ? "Chồng: " : "Vợ: ") + node.spouses.map(function (s) { return s.fullName; }).join(", "), max);
+    const lines = treeNodeText(m, node.spouses, new Date().getFullYear());
+    const info = lines.info ? fit(g, lines.info, max) : null;
+    const status = fit(g, lines.status, max - STATUS_INDENT);
+    const spouse = lines.spouse ? fit(g, lines.spouse, max) : null;
     let badge = null;
     let badgeWidth = 0;
     if (node.hiddenCount > 0) {
@@ -262,7 +290,7 @@ export function TreeScreen(ctx) {
       badge = "+" + node.hiddenCount + " người";
       badgeWidth = g.measureText(badge).width;
     }
-    t = { name: name, info: info, spouse: spouse, badge: badge, badgeWidth: badgeWidth };
+    t = { name: name, info: info, status: status, spouse: spouse, badge: badge, badgeWidth: badgeWidth };
     texts.set(m.id, t);
     return t;
   }
@@ -343,6 +371,14 @@ export function TreeScreen(ctx) {
         g.fillText(t.info, node.x + PAD, y + 1);
         y += 16;
       }
+      // Alive or not, said in words with a dot in front: green alive, grey deceased.
+      g.beginPath();
+      g.arc(node.x + PAD + 4, y + 8, 3.5, 0, 2 * Math.PI);
+      g.fillStyle = m.isDeceased ? colors.deceasedMark : colors.alive;
+      g.fill();
+      g.fillStyle = colors.subText;
+      g.fillText(t.status, node.x + PAD + STATUS_INDENT, y + 1);
+      y += 16;
       if (t.spouse) g.fillText(t.spouse, node.x + PAD, y + 1);
 
       if (t.badge) {

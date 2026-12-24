@@ -63,6 +63,8 @@ export class SettingsStore extends JsonStore {
       familyNameAt: 0,
       /** The tree shows only sons and their lines (the traditional "dòng nội" view). */
       hideDaughters: false,
+      /** The tree shows daughters but not their children (cháu ngoại). */
+      hideDaughtersChildren: false,
       /** Reminders of the coming death anniversaries when the app is opened. */
       gioReminders: false,
       gioDaysBefore: DEFAULT_DAYS_BEFORE,

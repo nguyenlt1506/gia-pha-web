@@ -10,7 +10,7 @@ export const SYNC_URL = "https://script.google.com/macros/s/AKfycbxifqGoMoDW9mE3
 /** Where this web app is published; put in the invitations for iPhone and iPad users. */
 export const WEB_URL = "https://nguyenlt1506.github.io/gia-pha-web/";
 
-export const VERSION_NAME = "1.2";
+export const VERSION_NAME = "1.3";
 
 /** Set by webapp-tools/stamp-version.mjs when publishing. */
-export const BUILD = "b949fa536742";
+export const BUILD = "cf80e774c905";

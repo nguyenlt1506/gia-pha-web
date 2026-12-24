@@ -167,33 +167,65 @@ export function countdownText(days) {
 // Life span and age
 // ------------------------------------------------------------------------------------------
 
-/** "1920 – 1990", "Sinh năm 1950", "Đã mất"... for lists and tree boxes. */
-export function lifeSpan(m) {
+/** The years alone: "1920 – 1990", "1920 – ?", "Sinh năm 1950", or "" when none is known. */
+export function lifeYears(m) {
   const b = m.birth ? m.birth.year : null;
   const d = m.death ? m.death.year : null;
   if (m.isDeceased && b != null && d != null) return b + " – " + d;
   if (m.isDeceased && b != null) return b + " – ?";
   if (m.isDeceased && d != null) return "? – " + d;
-  if (m.isDeceased) return "Đã mất";
-  if (b != null) return "Sinh năm " + b;
+  if (!m.isDeceased && b != null) return "Sinh năm " + b;
   return "";
+}
+
+/** "1920 – 1990", "Sinh năm 1950", "Đã mất"... for lists. */
+export function lifeSpan(m) {
+  return lifeYears(m) || (m.isDeceased ? "Đã mất" : "");
+}
+
+/**
+ * The age at death written in family records: tuổi âm, year of death − year of birth + 1.
+ * Null when a year is missing.
+ */
+function ageAtDeath(m) {
+  const b = m.birth ? m.birth.year : null;
+  const d = m.death ? m.death.year : null;
+  if (b == null || d == null) return null;
+  const age = d - b + 1;
+  return age > 0 ? age : null;
+}
+
+/** "hưởng thọ" from 60 on, "hưởng dương" below. */
+function ageAtDeathWord(age) {
+  return age >= 60 ? "hưởng thọ" : "hưởng dương";
 }
 
 /**
  * [label, value] for the age row. For the deceased this is the traditional age written in
- * family records (tuổi âm: year of death − year of birth + 1), called "hưởng thọ" from 60 on
- * and "hưởng dương" below.
+ * family records (see ageAtDeath), called "hưởng thọ" from 60 on and "hưởng dương" below.
  */
 export function ageInfo(m, currentYear) {
+  if (m.isDeceased) {
+    const age = ageAtDeath(m);
+    if (age == null) return null;
+    const word = ageAtDeathWord(age);
+    return [word.charAt(0).toUpperCase() + word.slice(1), age + " tuổi (tuổi âm)"];
+  }
   const b = m.birth ? m.birth.year : null;
   if (b == null) return null;
-  if (m.isDeceased) {
-    const d = m.death ? m.death.year : null;
-    if (d == null) return null;
-    const age = d - b + 1;
-    if (age <= 0) return null;
-    return [age >= 60 ? "Hưởng thọ" : "Hưởng dương", age + " tuổi (tuổi âm)"];
-  }
   const age = currentYear - b;
   return age >= 0 ? ["Tuổi", age + " tuổi"] : null;
+}
+
+/**
+ * Whether the person is alive, for the tree: "Còn sống · 46 tuổi", "Đã mất · hưởng thọ 76",
+ * "Đã mất · hưởng dương 41", or "Còn sống" / "Đã mất" when the years are not known.
+ */
+export function lifeStatus(m, currentYear) {
+  if (m.isDeceased) {
+    const age = ageAtDeath(m);
+    return age == null ? "Đã mất" : "Đã mất · " + ageAtDeathWord(age) + " " + age;
+  }
+  const info = ageInfo(m, currentYear);
+  return info ? "Còn sống · " + info[1] : "Còn sống";
 }

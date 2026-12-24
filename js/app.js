@@ -212,6 +212,7 @@ function start() {
       openTab("tree");
     },
     setHideDaughters: function (hide) { settings.update({ hideDaughters: hide }); },
+    setHideDaughtersChildren: function (hide) { settings.update({ hideDaughtersChildren: hide }); },
 
     // Typed in Settings: shown at once, and queued for the other devices.
     setFamilyName: function (name) { nameFamily(name); },

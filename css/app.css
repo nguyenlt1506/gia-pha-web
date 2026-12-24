@@ -36,6 +36,8 @@
   --female-border: #b5577a;
   --deceased-male: #e3e6ea;
   --deceased-female: #ede3e6;
+  --alive: #2e7d32;
+  --deceased-mark: #5f6368;
   --tree-line: #9c8a86;
   --tree-text: #231918;
   --tree-sub-text: #5a4a47;
@@ -83,6 +85,8 @@
     --female-border: #e08aa8;
     --deceased-male: #2b2f34;
     --deceased-female: #362b2e;
+    --alive: #81c995;
+    --deceased-mark: #9aa0a6;
     --tree-line: #7d6b68;
     --tree-text: #f1dfdb;
     --tree-sub-text: #cdbab6;
@@ -1683,28 +1687,43 @@ body.no-tabs #snackbars {
 
 /* ---------------------------------------------------------------- tree */
 
-.toggle-row {
+/* The "Ẩn con gái" and "Ẩn cháu ngoại" ticks above the tree; the count wraps below on narrow screens. */
+.tree-filters {
   display: -webkit-flex;
   display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
   -webkit-align-items: center;
   align-items: center;
   min-height: 48px;
   padding: 0 16px;
-  padding-left: calc(16px + var(--safe-left));
+  padding-left: calc(31px + var(--safe-left));
   background: var(--surface-container);
-  width: 100%;
-  text-align: left;
   flex: none;
 }
 
-.toggle-row .checkbox {
-  margin-right: 12px;
-  margin-left: 15px;
+.tree-filter {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-height: 44px;
+  margin-right: 24px;
+  text-align: left;
 }
 
-.toggle-row .toggle-count {
+.tree-filter .checkbox {
+  margin-right: 10px;
+}
+
+.tree-filter:disabled {
+  opacity: 0.55;
+}
+
+.tree-filters .toggle-count {
   color: var(--on-surface-variant);
   font-size: 14px;
+  padding: 4px 0;
 }
 
 .tree-view {
